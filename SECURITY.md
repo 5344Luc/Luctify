@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest **Luctify** release (currently `v3.0.0`, supporting Android 7.0 / API 24 and above) receives security fixes.
+Only the latest **Luctify** release (currently `v3.0.1`, supporting Android 7.0 / API 24 and above) receives security fixes.
 
 ## Reporting a Vulnerability
 

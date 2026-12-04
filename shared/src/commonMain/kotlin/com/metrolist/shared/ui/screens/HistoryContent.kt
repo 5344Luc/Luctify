@@ -306,7 +306,7 @@ fun HistoryContent(
                             contentPadding =
                                 PaddingValues(
                                     start = if (isWide) 0.dp else MdSpacing.sm,
-                                    top = MdSpacing.xs,
+                                    top = contentPadding.calculateTopPadding() + MdSpacing.xs,
                                     end = if (isWide) 0.dp else MdSpacing.sm,
                                     bottom = contentPadding.calculateBottomPadding() + MdSpacing.sm,
                                 ),
@@ -435,7 +435,10 @@ fun HistoryContent(
                     RefreshIndicator(
                         state = refreshState,
                         isRefreshing = userRefreshing,
-                        modifier = Modifier.align(Alignment.TopCenter),
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = contentPadding.calculateTopPadding()),
                     )
                 },
                 modifier = Modifier.weight(1f),

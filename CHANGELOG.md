@@ -4,6 +4,17 @@ All notable changes to **Luctify** are documented in this file.
 
 ---
 
+## [3.0.1] - 2026-12-04
+
+- **Version Code:** `3000001`
+- **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
+
+### Fixes
+- **History Tab Top Spacing:** Fixed the **History** search and **Newest** sort filter bar (and pull-to-refresh indicator) overlapping behind the fixed blurred top bar.
+- **In-App What's New Sheet:** Stripped auto-generated GitHub `Full Changelog` commit links from `ReleaseNotesSheet` and added a clean bulleted fallback so release highlights always display properly.
+
+---
+
 ## [3.0.0] - 2026-12-04
 
 - **Version Code:** `3000000`

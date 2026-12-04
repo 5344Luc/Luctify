@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.android.ui.component.AdaptiveModalBottomSheet
 import com.metrolist.android.update.GitHubRelease
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.about_changelog_v300_local
+import com.metrolist.shared.generated.resources.about_changelog_v300_player
+import com.metrolist.shared.generated.resources.about_changelog_v300_profile
+import com.metrolist.shared.generated.resources.about_changelog_v300_ui
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.updates_release_notes_title
 import com.metrolist.shared.ui.update.GitHubMarkdown
@@ -33,7 +37,24 @@ fun ReleaseNotesSheet(
     release: GitHubRelease,
     onDismiss: () -> Unit,
 ) {
-    val markdownState = rememberReleaseNotesState(release.body.orEmpty())
+    val cleanedBody =
+        release.body
+            .orEmpty()
+            .lineSequence()
+            .filterNot { line ->
+                val trimmed = line.trim()
+                trimmed.startsWith("**Full Changelog**:", ignoreCase = true) ||
+                    trimmed.startsWith("Full Changelog:", ignoreCase = true)
+            }.joinToString("\n")
+            .trim()
+    val fallbackChangelog =
+        listOf(
+            stringResource(Res.string.about_changelog_v300_ui),
+            stringResource(Res.string.about_changelog_v300_local),
+            stringResource(Res.string.about_changelog_v300_player),
+            stringResource(Res.string.about_changelog_v300_profile),
+        ).joinToString("\n") { "- $it" }
+    val markdownState = rememberReleaseNotesState(cleanedBody.ifBlank { fallbackChangelog })
     if (markdownState is State.Loading) return
 
     AdaptiveModalBottomSheet(
