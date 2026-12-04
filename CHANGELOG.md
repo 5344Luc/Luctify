@@ -1,0 +1,72 @@
+# Changelog
+
+All notable changes to **Luctify** are documented in this file.
+
+---
+
+## [3.0.0] - 2026-12-04
+
+- **Version Code:** `3000000`
+- **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
+
+### UI Redesign & Navigation
+- **Fixed Translucent Top Bar:** Replaced the collapsing top bar with a static, blurred single-row header pinned consistently across **Home**, **History**, **Library**, and **Local** (hiding on **Search**), featuring Profile, Settings, Wrapped, and horizontally scrollable mood chips.
+- **Play Store-Style Bottom Navigation Bar:** Replaced the floating pill with a full-width rounded translucent bottom bar (`26.dp` top corners, subtle progressive blur, animated pill indicator, and high-contrast labels) with **Home**, **History**, **Library**, **Local**, and **Search**.
+- **Mini Player & Layout Harmony:** Refined the mini player (`58.dp` height, `16.dp` corners, `0.94` surface alpha, soft `0.5.dp` border) floating cleanly `6.dp` above the bottom bar; aligned **History** edge-to-edge under the fixed header and standardized `36.dp` filter chips and `12.dp` list thumbnails.
+- **Light Default App Icon & Empty Library Artwork:** Updated the default launcher icon to the light variant and redesigned empty library/newly created playlist thumbnails with themed Material 3 gradients and circular icon badges.
+
+### Local Files (Internal Storage & SD Card)
+- **Local Files Tab:** Replaced the **Together** bottom nav tab with **Local**, scanning all audio files across internal storage and mounted SD cards (`MediaStore` multi-volume support) with native queue playback, `SD card` badges, **All / Internal / SD card / Folders** filters, sorting (**Title / Artist / Duration**), auto-refresh, and per-track actions (*Play next*, *Add to queue*, *Exclude folder*, *File info*).
+- **Excluded Folders Setting:** Added **Settings → Storage → Local Files → Excluded folders** (with default recording/voice-note exclusions and a folder picker) to automatically skip recorded audio files.
+
+### Full Player Styles, Gestures & Lock Screen
+- **5 Full Player Styles + Visual Pickers:** Expanded **Settings → Appearance → Player Style** to **5 styles** (**Luctify** default, **Modern**, **Vintage**, **Classic**, **Minimal**) and replaced text-only dropdowns for Player Style, Background, and Progress Bar with interactive visual preview cards.
+- **Swipe Left/Right to Skip Tracks:** Enabled artwork and mini-player horizontal swipe to skip **Next / Previous** by default instead of seeking forward/backward.
+- **Lock Screen Full Controls:** Added a **Lock screen full controls** toggle in **Settings → Appearance → Player Style** to show full playback controls directly on the lock screen while music is playing.
+
+### Profile Drawer, Onboarding & About
+- **Left-Side Profile Drawer:** Replaced the centered profile dialog with a left-side `ModalNavigationDrawer` featuring editable local profile name & photo, **6 illustrated cartoon avatar presets**, **Buy Louie a coffee** Ko-fi card, **Backup and sync**, **Statistics**, **Integrations**, **Listen Together**, and bottom-pinned YouTube Music sign-in actions.
+- **Redesigned First-Run Onboarding:** Added **Create your profile** (name + 6 cartoon avatar presets or photo upload) and a required **Pick your favorite artists** step (minimum 3 artists with live search, saved to your local library) before entering Home.
+- **About & Settings Cleanup:** Made the About screen logo dynamically follow the active theme, added tap-to-copy diagnostics on the version badge and a **Report an issue** link, updated the footer to **Luctify UI & Design by Louie (5344Luc) · GPL-3.0**, and removed redundant legacy Metrolist navigation/player toggles.
+
+---
+
+## [2.101.1] - 2026-12-02
+
+- **Version Code:** `2101001`
+- **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
+
+### Theme Engine & Typography
+- Bundled **Plus Jakarta Sans** (`Regular`, `Medium`, `SemiBold`, `Bold`) as the default font and tightened the entire Material typography scale.
+- Replaced Metrolist's default dark mode with **6 DaisyUI-inspired dark presets** (**Night** default, **Dim**, **Forest**, **Dracula**, **Sunset**, **Abyss**) and **8 accent colors** (**Amber** `#F5A30A` default, **Green**, **Cyan**, **Violet**, **Rose**, **Sky**, **Lime**, **Coral**).
+- Preserved **Song artwork adaptive colors** on top of DaisyUI dark surfaces when Material You + Song artwork colors are enabled.
+- Built a unified **Theme & Accent Studio** card in **Settings → Appearance** showing Mode, Dark Presets, and Accent Colors in one layout.
+
+### Logo & App Icons
+- Applied the minimalist **Stepped Cadence** vector logo sized inside Android's adaptive safe zone.
+- Replaced all 9 app icons with crisp vector variants: **Luctify Amber** (default), **Cyan**, **Violet**, **Emerald**, **Rose**, **Sky**, **Obsidian**, **Light**, and **Coral**.
+
+### Home, Navigation, Mini Player & Now Playing
+- **Home Screen (4-App Fusion):** Added the **Luctify Pulse** instant mix hero card (Play + Shazam Recognize), styled mood chips, and Tidal-style editorial section headers.
+- **5-Button Floating Navigation Bar:** Enabled floating pill navigation by default with **Home**, **History**, **Library**, and **Together** inside the pill plus a separate floating **Search** button (long-press for Shazam).
+- **Opaque System Navigation Bar:** Made Android's built-in bottom navigation bar solid on non-fullscreen screens (auto-hides in fullscreen and PiP).
+- **Floating Capsule Mini Player & Now Playing:** Redesigned the mini player into an `18.dp` floating capsule with accent wavy ring + bottom progress bar; added a Tidal-style codec/bitrate/EQ pill and unified accent controls.
+
+### Profile, Listen Together & Attribution
+- **Local-First Profile Popup:** Editable on-device **Local Profile**, direct **Buy Louie a Coffee** Ko-fi card (`https://ko-fi.com/5344louie`), 1-tap **Backup & Sync**, and a **YouTube Music Sign-In Liability Warning** before optional Google/token login.
+- **Listen Together:** Reimagined into a unified hero card, single grouped Host/Join card, and cohesive room cards.
+- **Open Source & Fixes:** Added **Based on Metrolist** GPL-3.0 credit card, `NOTICE` file, updated `README.md`, fixed Discord default text and escaped apostrophes/quotes, and added `*.jks` to `.gitignore`.
+
+---
+
+## [1.100.0] - 2026-12-01
+
+- **Version Code:** `1100000`
+- **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
+
+### Initial Luctify Release
+- Reimagined as **Luctify** with a clean sun-pulse icon and *"Shine a light on your sound"* identity.
+- Lightweight, redesigned onboarding flow across all setup steps.
+- Squiggly seek bar with `3.dp` thickness enabled by default.
+- Privacy-first Android build with all Sentry crash-reporting telemetry removed.
+- Built-in **LuctifyEQ** equalizer, Spotify-style 2-column Speed Dial with country trending charts, 3-attempt tokenless/SABR download fallback, and streamlined Android-only architecture.

@@ -1,0 +1,29 @@
+Luctify
+Copyright (C) 2026 5344Luc (devlcu88007@gmail.com)
+
+This project is licensed under the GNU General Public License v3.0 (GPL-3.0).
+See LICENSE for the full license text.
+
+Upstream Attribution
+--------------------
+Luctify is a modified derivative of Metrolist (baseline v14.0.1), originally
+developed by the Metrolist development team (https://github.com/MetrolistGroup/Metrolist),
+and uses InnerTubeX (https://github.com/MetrolistGroup/innertubex).
+
+Branding & Redistribution Policy
+--------------------------------
+Under GPL-3.0, you are free to study, modify, and redistribute this source code
+under GPL-3.0, provided you preserve all copyright notices, attribution, and
+publish the complete corresponding source code of any distributed binary.
+
+However, the "Luctify" name, the sun-pulse app icon, the "com.luctify.music"
+application ID, official update endpoints, and developer support links belong
+to 5344Luc. If you rebuild and publicly redistribute a modified version:
+
+  1. Use your own distinct app name, icon, application ID, updater repo, and
+     support links so users do not confuse your build with official Luctify.
+  2. Preserve attribution to both Luctify (5344Luc) and Metrolist (MetrolistGroup).
+  3. Keep your derivative licensed under GPL-3.0 with public source code.
+
+For redistribution notices, branding permissions, or inquiries, please email:
+devlcu88007@gmail.com
