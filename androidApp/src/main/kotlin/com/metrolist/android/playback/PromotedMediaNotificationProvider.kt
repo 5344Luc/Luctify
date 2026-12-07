@@ -113,6 +113,7 @@ internal class PromotedMediaNotificationProvider(
     override fun getNotificationChannelInfo(): MediaNotification.Provider.NotificationChannelInfo = delegate.notificationChannelInfo
 
     private fun MediaNotification.promoteIfPlaying(mediaSession: MediaSession): MediaNotification {
+        notification.visibility = Notification.VISIBILITY_PUBLIC
         if (!mediaSession.player.isPlaying) return this
         // Now-playing integrations such as Diffuse only track media notifications marked ongoing.
         notification.flags = notification.flags or Notification.FLAG_ONGOING_EVENT

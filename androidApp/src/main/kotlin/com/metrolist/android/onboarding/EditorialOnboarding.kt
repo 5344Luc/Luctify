@@ -94,8 +94,14 @@ internal fun OnboardingContent(
             )
         },
         featureContent = { page ->
-            if (page == OnboardingPage.LANGUAGE_LYRICS || page == OnboardingPage.PLAYBACK) preferences(page)
-            if (page == OnboardingPage.PROFILE_SETUP || page == OnboardingPage.FAVORITE_ARTISTS) {
+            if (page == OnboardingPage.LANGUAGE_LYRICS) preferences(page)
+            if (
+                page == OnboardingPage.WELCOME ||
+                page == OnboardingPage.PROFILE_SETUP ||
+                page == OnboardingPage.FAVORITE_ARTISTS ||
+                page == OnboardingPage.PLAYBACK ||
+                page == OnboardingPage.FINISH
+            ) {
                 customPageContent(page)
             }
             EditorialFeature(page, accounts, onLogin, onRestore)

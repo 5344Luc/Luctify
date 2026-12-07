@@ -194,6 +194,7 @@ import kotlin.time.Clock
 internal enum class WrappedChapter {
     COVER,
     TIME,
+    AURA,
     TRACKS,
     ARTISTS,
     MIX,
@@ -209,8 +210,10 @@ fun WrappedScreen(
     onExport: suspend (ImageBitmap) -> Boolean,
     exportLabel: String,
     desktopLayout: Boolean = false,
+    topContentPadding: Dp = 0.dp,
     bottomContentPadding: Dp = 0.dp,
     showBackButton: Boolean = false,
+    onStoryModeChange: (Boolean) -> Unit = {},
     onHomeCardRetired: (message: String) -> Unit = {},
 ) {
     val formatter = rememberStatisticsFormatter()
@@ -367,6 +370,7 @@ fun WrappedScreen(
                     onExport,
                     exportLabel,
                     desktopLayout,
+                    topContentPadding,
                     bottomContentPadding,
                     onBack,
                     showBackButton,
@@ -394,6 +398,7 @@ fun WrappedScreen(
                             }
                         },
                     ).joinToString("\n"),
+                    onStoryModeChange,
                     onHomeCardRetired,
                 )
             }
@@ -421,11 +426,13 @@ private fun WrappedReport(
     onExport: suspend (ImageBitmap) -> Boolean,
     exportLabel: String,
     desktopLayout: Boolean,
+    topContentPadding: Dp,
     bottomContentPadding: Dp,
     onBack: () -> Unit,
     showBackButton: Boolean,
     notes: List<String>,
     shareFooter: String,
+    onStoryModeChange: (Boolean) -> Unit,
     onHomeCardRetired: (message: String) -> Unit,
 ) {
     val formatter = rememberStatisticsFormatter()
@@ -461,19 +468,24 @@ private fun WrappedReport(
         buildList {
             add(WrappedChapter.COVER)
             if (state.totalTimeMs > 0) add(WrappedChapter.TIME)
+            if (state.totalPlays > 0) add(WrappedChapter.AURA)
             if (state.tracks.isNotEmpty()) add(WrappedChapter.TRACKS)
             if (state.artists.isNotEmpty()) add(WrappedChapter.ARTISTS)
             if (state.artists.size >= 4) add(WrappedChapter.MIX)
             if (state.albums.isNotEmpty()) add(WrappedChapter.ALBUMS)
             add(WrappedChapter.SUMMARY)
         }
+    var inStoryMode by rememberSaveable { mutableStateOf(desktopLayout) }
+    LaunchedEffect(inStoryMode, desktopLayout) {
+        onStoryModeChange(!desktopLayout && inStoryMode)
+    }
     val pager = rememberPagerState { chapters.size }
     val chapterSongs = remember(snapshot, chapters) { wrappedChapterSongs(snapshot, chapters) }
     val soundtrack = rememberWrappedSoundtrack(playbackController, chapterSongs, pager.settledPage, desktopLayout)
     var soundtrackStarted by rememberSaveable { mutableStateOf(false) }
-    // The soundtrack starts by itself once, as soon as playback allows it; turning it off is respected.
-    LaunchedEffect(soundtrack.available) {
-        if (!soundtrackStarted && soundtrack.available) {
+    // The soundtrack starts by itself once Story Mode opens, as soon as playback allows it; turning it off is respected.
+    LaunchedEffect(soundtrack.available, inStoryMode) {
+        if (inStoryMode && !soundtrackStarted && soundtrack.available) {
             soundtrackStarted = true
             soundtrack.toggle()
         }
@@ -573,6 +585,56 @@ private fun WrappedReport(
             }
         }
         return
+    }
+    if (!desktopLayout && !inStoryMode) {
+        val topArtist = snapshot.artists.firstOrNull()
+        val topArtistSongs =
+            remember(snapshot, topArtist) {
+                if (topArtist == null) {
+                    emptyList()
+                } else {
+                    snapshot.songItems.filter { song ->
+                        song.artists.any { artist ->
+                            if (topArtist.id != null) {
+                                artist.id == topArtist.id
+                            } else {
+                                artist.name.equals(topArtist.name, ignoreCase = true)
+                            }
+                        }
+                    }
+                }
+            }
+        WrappedHubScreen(
+            year = range.start.year,
+            state = state,
+            snapshot = snapshot,
+            motionEnabled = motionEnabled,
+            topContentPadding = topContentPadding,
+            bottomContentPadding = bottomContentPadding,
+            showBackButton = showBackButton,
+            onBack = onBack,
+            onOpenStory = { targetChapter ->
+                val targetIndex = chapters.indexOf(targetChapter).coerceAtLeast(0)
+                inStoryMode = true
+                scope.launch { pager.scrollToPage(targetIndex) }
+            },
+            onPlayTopSongs = {
+                if (snapshot.songItems.isNotEmpty()) {
+                    playbackController.playQueue(snapshot.songItems, startIndex = 0)
+                }
+            },
+            onPlayTopArtistMix = {
+                val queue = topArtistSongs.ifEmpty { snapshot.songItems }
+                if (queue.isNotEmpty()) {
+                    playbackController.playQueue(queue, startIndex = 0)
+                }
+            },
+            onShare = { sharing = true },
+        )
+        return
+    }
+    NavigationBackHandler(enabled = !desktopLayout && inStoryMode) {
+        inStoryMode = false
     }
     WrappedStatusBarAppearance(palette.background.luminance() > 0.5f)
     val retiredMessage = stringResource(Res.string.wrapped_home_card_dismissed, range.start.year.toString())
@@ -682,14 +744,12 @@ private fun WrappedReport(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(start = if (showBackButton) 4.dp else 24.dp, top = topInset + 8.dp, end = 12.dp),
+                Modifier.fillMaxWidth().padding(start = 4.dp, top = topInset + 8.dp, end = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showBackButton) {
-                    IconButton(onClick = onBack) {
-                        Icon(MetrolistIcons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back))
-                    }
+                IconButton(onClick = { inStoryMode = false }) {
+                    Icon(MetrolistIcons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back))
                 }
                 WrappedChapterRail(chapters.size, pager.currentPage, { progress.value }, Modifier.weight(1f)) { moveTo(it) }
                 WrappedSoundtrackButton(soundtrack, foreground, palette.background)
@@ -730,6 +790,7 @@ private fun wrappedChapterSongs(
         when (chapter) {
             WrappedChapter.COVER -> others.getOrNull(0)
             WrappedChapter.TIME -> others.getOrNull(1)
+            WrappedChapter.AURA -> others.getOrNull(2)
             WrappedChapter.TRACKS, WrappedChapter.SUMMARY -> top
             WrappedChapter.ARTISTS -> byArtist(snapshot.artists.firstOrNull())
             WrappedChapter.MIX -> byArtist(snapshot.artists.getOrNull(1))
@@ -833,8 +894,9 @@ private fun WrappedChapterContent(
             when (chapter) {
                 WrappedChapter.COVER -> WrappedCover(state, palette, visible, motionEnabled, spin)
                 WrappedChapter.TIME -> WrappedTime(state, palette, measuredPlays, visible, motionEnabled, spin)
+                WrappedChapter.AURA -> WrappedAuraChapter(state, snapshot, palette, visible, motionEnabled, spin)
                 WrappedChapter.MIX -> WrappedMix(state, snapshot, palette, visible, motionEnabled, spin)
-                WrappedChapter.SUMMARY -> WrappedSummary(state, palette, title, notes, visible, motionEnabled, spin, onShare)
+                WrappedChapter.SUMMARY -> WrappedSummary(state, snapshot, palette, title, notes, visible, motionEnabled, spin, onShare)
                 else -> WrappedLeaders(chapter, state, snapshot, palette, visible, motionEnabled, spin)
             }
         }
@@ -843,7 +905,7 @@ private fun WrappedChapterContent(
 
 /** The stage that holds a chapter's artwork over its animated pattern; content receives the stage height. */
 @Composable
-private fun WrappedStage(
+internal fun WrappedStage(
     pattern: WrappedPattern,
     palette: WrappedPalette,
     motionEnabled: Boolean,
@@ -1258,6 +1320,7 @@ private fun WrappedRankings(
 @Composable
 private fun WrappedSummary(
     state: StatisticsUiState,
+    snapshot: HistoryStatisticsSnapshot,
     palette: WrappedPalette,
     title: String,
     notes: List<String>,
@@ -1315,6 +1378,7 @@ private fun WrappedSummary(
         visible,
         motionEnabled,
     )
+    WrappedBentoSummaryCard(state = state, snapshot = snapshot, palette = palette)
     Button(
         onClick = onShare,
         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),

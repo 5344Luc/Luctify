@@ -117,6 +117,15 @@
             android:resource="@xml/automotive_app_desc" />
 
         <activity
+            android:name="com.metrolist.android.LockScreenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Metrolist" />
+
+        <activity
             android:name="com.metrolist.android.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"

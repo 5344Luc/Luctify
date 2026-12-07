@@ -159,13 +159,13 @@ internal fun wrappedPalette(chapter: WrappedChapter): WrappedPalette {
             inverted = chapter == WrappedChapter.ARTISTS
         }
 
-        WrappedChapter.TIME, WrappedChapter.MIX -> {
+        WrappedChapter.TIME, WrappedChapter.AURA, WrappedChapter.MIX -> {
             light = c.tertiaryFixed
             deep = c.onTertiaryFixed
             container = c.tertiaryContainer
             onContainer = c.onTertiaryContainer
             accent = c.primaryFixedDim
-            inverted = chapter == WrappedChapter.TIME
+            inverted = chapter == WrappedChapter.TIME || chapter == WrappedChapter.AURA
         }
 
         WrappedChapter.TRACKS, WrappedChapter.ALBUMS -> {
@@ -920,5 +920,161 @@ internal fun WrappedArtwork(
         } else {
             AsyncImage(item.thumbnailUrl, Modifier.fillMaxSize(), contentDescription = null, shape = shape)
         }
+    }
+}
+
+/** Spotify-style luminous concentric ripple canvas for the Wrapped Hub hero banner. */
+@Composable
+internal fun WrappedHeroWaveBackdrop(
+    motionEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val phase =
+        if (motionEnabled) {
+            val infinite = rememberInfiniteTransition(label = "wrappedHeroWave")
+            infinite.animateFloat(
+                initialValue = 0f,
+                targetValue = (2f * PI).toFloat(),
+                animationSpec = infiniteRepeatable(tween(7_000, easing = LinearEasing)),
+                label = "heroWavePhase",
+            ).value
+        } else {
+            0f
+        }
+    val c = MaterialTheme.colorScheme
+    Canvas(modifier.background(Color(0xFF12101C))) {
+        val w = size.width
+        val h = size.height
+        val topCenter = Offset(w * 0.5f, h * 0.08f)
+        val bottomCenter = Offset(w * 0.5f, h * 0.94f)
+        val maxR = hypot(w, h) * 0.62f
+
+        val topPulse = 1f + 0.08f * sin(phase)
+        val bottomPulse = 1f + 0.08f * cos(phase)
+
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colors =
+                        listOf(
+                            Color(0xFF9DF25D).copy(alpha = 0.62f),
+                            Color(0xFF4F6BF7).copy(alpha = 0.45f),
+                            c.primary.copy(alpha = 0.18f),
+                            Color.Transparent,
+                        ),
+                    center = topCenter,
+                    radius = maxR * 0.68f * topPulse,
+                ),
+            radius = maxR * 0.68f * topPulse,
+            center = topCenter,
+        )
+
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colors =
+                        listOf(
+                            Color(0xFFA3F74E).copy(alpha = 0.68f),
+                            Color(0xFF5D6BFF).copy(alpha = 0.48f),
+                            Color(0xFF9B4DFF).copy(alpha = 0.22f),
+                            Color.Transparent,
+                        ),
+                    center = bottomCenter,
+                    radius = maxR * 0.72f * bottomPulse,
+                ),
+            radius = maxR * 0.72f * bottomPulse,
+            center = bottomCenter,
+        )
+
+        // Concentric glowing harmonic rings
+        for (i in 1..4) {
+            val ringProgress = ((i / 4f) + (phase / (2f * PI).toFloat()) * 0.25f) % 1f
+            val r = maxR * (0.18f + ringProgress * 0.52f)
+            val alpha = (1f - ringProgress) * 0.26f
+            drawCircle(
+                color = Color.White.copy(alpha = alpha),
+                radius = r,
+                center = bottomCenter,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+            drawCircle(
+                color = Color(0xFFB4F872).copy(alpha = alpha * 0.85f),
+                radius = r * 0.85f,
+                center = topCenter,
+                style = Stroke(width = 1.6.dp.toPx()),
+            )
+        }
+    }
+}
+
+/** Pulsing dual-glow Listening Personality / Sound Aura orb. */
+@Composable
+internal fun WrappedAuraSphere(
+    primary: Color,
+    secondary: Color,
+    accent: Color,
+    motionEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val phase =
+        if (motionEnabled) {
+            val infinite = rememberInfiniteTransition(label = "wrappedAuraOrb")
+            infinite.animateFloat(
+                initialValue = 0f,
+                targetValue = (2f * PI).toFloat(),
+                animationSpec = infiniteRepeatable(tween(5_400, easing = LinearEasing)),
+                label = "auraPhase",
+            ).value
+        } else {
+            0f
+        }
+    val breath = 1f + 0.055f * sin(phase)
+    Canvas(modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val baseR = min(size.width, size.height) * 0.36f * breath
+
+        // Outer ambient halo
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colors = listOf(secondary.copy(alpha = 0.52f), primary.copy(alpha = 0.16f), Color.Transparent),
+                    center = center,
+                    radius = baseR * 1.48f,
+                ),
+            radius = baseR * 1.48f,
+            center = center,
+        )
+
+        // Core luminous sphere with shifting specular highlight
+        val highlightOffset =
+            Offset(
+                center.x - baseR * 0.28f * cos(phase * 0.5f),
+                center.y - baseR * 0.28f * sin(phase * 0.5f),
+            )
+        drawCircle(
+            brush =
+                Brush.radialGradient(
+                    colors = listOf(accent, primary, secondary),
+                    center = highlightOffset,
+                    radius = baseR * 1.25f,
+                ),
+            radius = baseR,
+            center = center,
+        )
+
+        // Subtle orbital ring + traveling spark
+        drawCircle(
+            color = Color.White.copy(alpha = 0.22f),
+            radius = baseR * 1.2f,
+            center = center,
+            style = Stroke(width = 1.5.dp.toPx()),
+        )
+        val orbitX = center.x + baseR * 1.2f * cos(phase)
+        val orbitY = center.y + baseR * 1.2f * sin(phase)
+        drawCircle(
+            color = Color.White.copy(alpha = 0.9f),
+            radius = 4.dp.toPx(),
+            center = Offset(orbitX, orbitY),
+        )
     }
 }

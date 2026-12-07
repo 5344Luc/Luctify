@@ -137,6 +137,7 @@ import com.metrolist.shared.constants.LocalFilesExcludedPathsKey
 import com.metrolist.shared.constants.LocalProfileAvatarUriKey
 import com.metrolist.shared.constants.LocalProfileNameKey
 import com.metrolist.shared.constants.LockScreenPlayerKey
+import com.metrolist.shared.constants.LockScreenTemplateKey
 import com.metrolist.shared.constants.LuctifyAccentKey
 import com.metrolist.shared.constants.LuctifyDarkThemeKey
 import com.metrolist.shared.constants.LikedSongsCustomOrdersJsonKey
@@ -385,7 +386,7 @@ class Settings(
     var showExpressiveMiniPlayerPlaylistButton by preference(ShowExpressiveMiniPlayerPlaylistButtonKey, false)
     var showExpressiveMiniPlayerSubscribeButton by preference(ShowExpressiveMiniPlayerSubscribeButtonKey, false)
     var showExpressiveMiniPlayerLikeButton by preference(ShowExpressiveMiniPlayerLikeButtonKey, false)
-    var showExpressiveMiniPlayerProgress by preference(ShowExpressiveMiniPlayerProgressKey, false)
+    var showExpressiveMiniPlayerProgress by preference(ShowExpressiveMiniPlayerProgressKey, true)
     var expressiveMiniPlayerArtworkPlayback by preference(ExpressiveMiniPlayerArtworkPlaybackKey, false)
     var expressiveMiniPlayerCookieArtwork by preference(ExpressiveMiniPlayerCookieArtworkKey, true)
     var expressiveMiniPlayerShapeMotion by preference(ExpressiveMiniPlayerShapeMotionKey, true)
@@ -445,7 +446,8 @@ class Settings(
     var localProfileName by preference(LocalProfileNameKey, "")
     var localProfileAvatarUri by preference(LocalProfileAvatarUriKey, "")
     var localFilesExcludedPaths by preference(LocalFilesExcludedPathsKey, DEFAULT_LOCAL_FILES_EXCLUDED_PATHS)
-    var lockScreenPlayer by preference(LockScreenPlayerKey, false)
+    var lockScreenPlayer by preference(LockScreenPlayerKey, true)
+    var lockScreenTemplate by preference(LockScreenTemplateKey, LockScreenTemplate.EDITORIAL)
     var luctifyDarkTheme by preference(LuctifyDarkThemeKey, "NIGHT")
     var luctifyAccent by preference(LuctifyAccentKey, "AMBER")
     var floatingTopBar by preference(FloatingTopBarKey, false)

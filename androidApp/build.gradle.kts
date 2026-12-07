@@ -239,7 +239,7 @@ android {
         applicationId = "com.luctify.music"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3000001
+        versionCode = 3000002
         versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

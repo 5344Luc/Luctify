@@ -279,6 +279,10 @@ class HomeViewModel(
         GlobalYouTube.innerTube.locale.let { "${it.hl}:${it.gl}" }
 
     @Volatile private var speedDialRecommendationItems: List<YTItem> = emptyList()
+
+    @Volatile private var cachedFavoriteArtistHitsSignature: String? = null
+
+    @Volatile private var cachedFavoriteArtistHits: List<SongItem> = emptyList()
     private var paginationJob: Job? = null
     private var loadJob: Job? = null
     private val quickPicksRebuildMutex = Mutex()
@@ -782,6 +786,16 @@ class HomeViewModel(
                                     }
                                 }
                             }
+                        val favoriteArtistHitsDeferred =
+                            async {
+                                homeRequestResult("favorite artist hits") {
+                                    if (!isFiltered) {
+                                        loadFavoriteArtistBestHits()
+                                    } else {
+                                        emptyList()
+                                    }
+                                }
+                            }
                         val quickPicksDeferred = async { if (isFiltered) emptyList() else database.dao().quickPicks().first() }
                         val forgottenFavoritesDeferred =
                             async { if (isFiltered) emptyList() else database.dao().forgottenFavorites().first() }
@@ -957,6 +971,12 @@ class HomeViewModel(
                             "metadata merge localSongs=${localSongMetadata.size} homeSections=${homeSections.size} " +
                                 "speedDialSections=${speedDialSections.size}",
                         )
+                        val favoriteArtistHits =
+                            favoriteArtistHitsDeferred
+                                .await()
+                                .getOrDefault(emptyList())
+                                .filterNot { it.isNonMusicalVideo }
+                                .map { it.withFallbackMetadata(localSongMetadata[it.id]) }
                         val countryTrendingSongs =
                             countryChartsDeferred
                                 .await()
@@ -969,13 +989,13 @@ class HomeViewModel(
                             } else {
                                 speedDialRecommendations(
                                     quickPicks =
-                                        (countryTrendingSongs + findQuickPickSongs(speedDialSections))
+                                        (favoriteArtistHits + countryTrendingSongs + findQuickPickSongs(speedDialSections))
                                             .distinctBy(::canonicalHomeItemId),
                                     otherShelves =
                                         speedDialSections
                                             .filterNot(HomeSection::isQuickPicksSection)
                                             .map { it.items },
-                                    localFallback = localKeepListening + localQuickPicks,
+                                    localFallback = favoriteArtistHits + localKeepListening + localQuickPicks,
                                     excludedPlaylistIds = userPlaylistIds,
                                 ).let { if (isRefresh) it.shuffled() else it }
                             }
@@ -1980,6 +2000,63 @@ class HomeViewModel(
                 browseId = browseId,
                 setLogin = true,
             ).sections
+    }
+
+    private suspend fun loadFavoriteArtistBestHits(): List<SongItem> {
+        val artistIds =
+            database
+                .dao()
+                .artistsBookmarkedByCreateDateAsc()
+                .first()
+                .map { it.artist.id }
+                .filter { it.isNotBlank() }
+                .distinct()
+        if (artistIds.isEmpty()) return emptyList()
+
+        val signature = artistIds.sorted().joinToString(",")
+        if (signature == cachedFavoriteArtistHitsSignature && cachedFavoriteArtistHits.isNotEmpty()) {
+            return cachedFavoriteArtistHits
+        }
+
+        val perArtistHits =
+            supervisorScope {
+                artistIds
+                    .take(12)
+                    .map { artistId ->
+                        async {
+                            runCatching {
+                                val page = GlobalYouTubeRepository.instance.getArtist(artistId)
+                                val topSongs =
+                                    page.topTracksSection
+                                        ?.let { page.sections[it] }
+                                        .orEmpty()
+                                        .filterIsInstance<SongItem>()
+                                        .ifEmpty { page.sections.values.flatten().filterIsInstance<SongItem>() }
+                                topSongs
+                                    .filterNot { it.isNonMusicalVideo }
+                                    .distinctBy(::canonicalHomeItemId)
+                                    .take(3)
+                            }.getOrDefault(emptyList())
+                        }
+                    }.map { it.await() }
+                    .filter { it.isNotEmpty() }
+            }
+
+        val interleaved =
+            buildList {
+                val maxPerArtist = perArtistHits.maxOfOrNull { it.size } ?: 0
+                repeat(maxPerArtist) { slot ->
+                    perArtistHits.forEach { songs ->
+                        songs.getOrNull(slot)?.let(::add)
+                    }
+                }
+            }.distinctBy(::canonicalHomeItemId)
+
+        if (interleaved.isNotEmpty()) {
+            cachedFavoriteArtistHitsSignature = signature
+            cachedFavoriteArtistHits = interleaved
+        }
+        return interleaved
     }
 
     private fun buildSpeedDialItems(

@@ -14,7 +14,8 @@ import androidx.media3.session.MediaNotification
 import com.metrolist.android.MainActivity
 import com.metrolist.android.R
 
-internal const val PLAYBACK_NOTIFICATION_CHANNEL_ID = "playback"
+internal const val LEGACY_PLAYBACK_NOTIFICATION_CHANNEL_ID = "playback"
+internal const val PLAYBACK_NOTIFICATION_CHANNEL_ID = "playback_media"
 
 // Dismissing the paused notification sends a background stop; promoting it would post the notification again.
 internal fun requiresPlaybackForegroundStart(intent: Intent?): Boolean =
@@ -51,6 +52,7 @@ internal fun Service.promotePlaybackServiceStart(notification: MediaNotification
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                     ),
                 ).setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
                 .setSilent(true)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)

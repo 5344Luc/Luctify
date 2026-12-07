@@ -176,6 +176,15 @@ enum class PlayerType {
     MINIMAL,
 }
 
+enum class LockScreenTemplate {
+    EDITORIAL,
+    VINYL,
+    COMPACT_CARD,
+    LYRICS,
+    POSTER,
+    MINIMAL_OLED,
+}
+
 enum class MiniPlayerType {
     MODERN,
     VINTAGE,

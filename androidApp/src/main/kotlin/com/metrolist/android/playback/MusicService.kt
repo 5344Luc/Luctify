@@ -2,9 +2,15 @@ package com.metrolist.android.playback
 
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.database.ContentObserver
 import android.media.AudioDeviceCallback
@@ -51,6 +57,7 @@ import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.metrolist.android.App
+import com.metrolist.android.LockScreenActivity
 import com.metrolist.android.MainActivity
 import com.metrolist.android.R
 import com.metrolist.android.cast.AndroidMdnsCastDiscovery
@@ -553,6 +560,31 @@ class MusicService :
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
+    private var screenOffReceiverRegistered = false
+
+    private val screenOffReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?,
+            ) {
+                if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+                if (!Settings.shared.lockScreenPlayer) return
+                if (!::player.isInitialized || !player.isPlaying.value) return
+                runCatching {
+                    startActivity(
+                        Intent(this@MusicService, LockScreenActivity::class.java).apply {
+                            addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
     override fun onCreate() {
         super.onCreate()
         if (!(application as App).infrastructureReady) {
@@ -560,6 +592,15 @@ class MusicService :
             return
         }
         isRunning = true
+        if (!screenOffReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                screenOffReceiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            screenOffReceiverRegistered = true
+        }
 
         setupNotificationChannel()
         // An idle session with a restored queue but no current song renders as a blank "is running" card.
@@ -1207,12 +1248,32 @@ class MusicService :
     }
 
     private fun setupNotificationChannel() {
-        NotificationManagerCompat.from(this).createNotificationChannel(
-            NotificationChannelCompat
-                .Builder(PLAYBACK_NOTIFICATION_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
-                .setName(getString(R.string.playback_notification_channel_name))
-                .build(),
-        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.deleteNotificationChannel(LEGACY_PLAYBACK_NOTIFICATION_CHANNEL_ID)
+            val channel =
+                NotificationChannel(
+                    PLAYBACK_NOTIFICATION_CHANNEL_ID,
+                    getString(R.string.playback_notification_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
+            manager?.createNotificationChannel(channel)
+        } else {
+            NotificationManagerCompat.from(this).createNotificationChannel(
+                NotificationChannelCompat
+                    .Builder(PLAYBACK_NOTIFICATION_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                    .setName(getString(R.string.playback_notification_channel_name))
+                    .setSound(null, null)
+                    .setVibrationEnabled(false)
+                    .setShowBadge(false)
+                    .build(),
+            )
+        }
     }
 
     private fun setupMediaSession() {
@@ -3357,6 +3418,10 @@ class MusicService :
     override fun onDestroy() {
         isDestroying = true
         isRunning = false
+        if (screenOffReceiverRegistered) {
+            runCatching { unregisterReceiver(screenOffReceiver) }
+            screenOffReceiverRegistered = false
+        }
         if (::audioManager.isInitialized) audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         if (!::player.isInitialized) {
             podcastWriterScope.cancel()

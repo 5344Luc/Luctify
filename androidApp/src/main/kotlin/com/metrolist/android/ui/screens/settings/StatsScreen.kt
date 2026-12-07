@@ -13,9 +13,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.ui.LocalImmersiveContent
+import com.metrolist.android.ui.component.tabContentTopPadding
 import com.metrolist.android.ui.menu.AlbumMenu
 import com.metrolist.android.ui.menu.ArtistMenu
 import com.metrolist.android.ui.menu.SongMenu
@@ -58,14 +60,19 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-/** Metrolist Wrapped on Android, shown edge to edge with the mini player moved behind it. */
+/** Luctify Wrapped on Android: Hub keeps fixed header/footer intact; Story Mode runs edge-to-edge. */
 @Composable
-fun AndroidWrappedScreen(onBack: () -> Unit) {
+fun AndroidWrappedScreen(
+    onBack: () -> Unit,
+    useFixedChrome: Boolean = true,
+) {
     val context = LocalContext.current
     val shareLabel = stringResource(Res.string.share)
     val immersiveContent = LocalImmersiveContent.current
+    val topPadding = if (useFixedChrome) tabContentTopPadding() else 0.dp
+    val bottomPadding = if (useFixedChrome) LocalMiniPlayerBottomInset.current else 0.dp
     DisposableEffect(immersiveContent) {
-        immersiveContent.value = true
+        immersiveContent.value = !useFixedChrome
         onDispose { immersiveContent.value = false }
     }
     WrappedScreen(
@@ -74,6 +81,11 @@ fun AndroidWrappedScreen(onBack: () -> Unit) {
         onBack = onBack,
         onExport = { shareImage(context, it, shareLabel) },
         exportLabel = shareLabel,
+        topContentPadding = topPadding,
+        bottomContentPadding = bottomPadding,
+        onStoryModeChange = { inStory ->
+            immersiveContent.value = !useFixedChrome || inStory
+        },
         onHomeCardRetired = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
     )
 }
@@ -88,7 +100,7 @@ fun StatsScreen(
     val shareLabel = stringResource(Res.string.share)
     var showWrapped by rememberSaveable { mutableStateOf(false) }
     if (showWrapped) {
-        AndroidWrappedScreen(onBack = { showWrapped = false })
+        AndroidWrappedScreen(onBack = { showWrapped = false }, useFixedChrome = false)
         return
     }
     val uiState by viewModel.uiState.collectAsState()

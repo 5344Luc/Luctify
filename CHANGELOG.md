@@ -4,6 +4,20 @@ All notable changes to **Luctify** are documented in this file.
 
 ---
 
+## [3.0.2] - 2026-12-07
+
+- **Version Code:** `3000002`
+- **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
+
+### New Features & Enhancements
+- **Spotify-Style Wrapped Hub & 8-Chapter Story:** Tapping **Wrapped** now opens a dedicated **Wrapped Hub** right inside Luctify's fixed top bar, floating mini player, and bottom navigation bar — featuring a 2-column quick-access grid, an animated concentric-wave hero banner (**"Your 2026 Wrapped — Let's go"**), and **"Made for you"** posters. Entering Story Mode reveals 8 animated chapters including the new **Sound Aura & Listening Personality** slide and a **Bento Summary** card, with the current Luctify vector logo on exported share summaries.
+- **6 Material You Lock Screen Player Templates:** Added a dedicated `LockScreenActivity` launched from `MusicService` on screen-off while playing, featuring 6 Material You templates (**Editorial** default, **Vinyl**, **Compact Card**, **Lyrics**, **Poster**, **Minimal OLED**), an animated **Squiggly** seek slider, inline **Queue** & **Lyrics** toggle buttons, visual template preview cards in **Settings → Player & Audio**, and an in-app **OEM Setup Guide** for Xiaomi/HyperOS, Samsung One UI, Oppo/Realme, Vivo/Infinix/Tecno, and Pixel devices.
+- **100% Dynamic Onboarding & Speed Dial Seeding:** Redesigned first-run onboarding into a streamlined **5-slide** experience with feature highlights, a zero-hardcoded **Pick your favorite artists** step (minimum 6 artists, no maximum limit, live related-artist expansion on tap, offline retry/skip), and automatic seeding of your picked artists' best hits directly into Home **Speed Dial**.
+- **Interactive Swipe Cover Preview:** Swiping left or right on the full player artwork now smoothly slides in the **next** or **previous** song's cover art, title, and artist in real time.
+- **Audio Quality & Mini Player Defaults:** Added **M4A (AAC)** (`MP4`) as an option in **Settings → Player & Audio → Audio quality** (keeping **Auto / Opus** as default), enabled **Artwork progress circle** (`showExpressiveMiniPlayerProgress`) and **Lock screen full controls** by default, and upgraded the playback notification channel to `VISIBILITY_PUBLIC` for reliable lock-screen media templates.
+
+---
+
 ## [3.0.1] - 2026-12-04
 
 - **Version Code:** `3000001`

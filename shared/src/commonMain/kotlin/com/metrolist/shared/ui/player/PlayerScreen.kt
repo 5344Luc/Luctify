@@ -121,6 +121,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -260,10 +261,12 @@ internal fun Modifier.artworkSwipe(
     sensitivity: Float,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onDragOffsetChange: ((Float) -> Unit)? = null,
 ): Modifier {
     if (!enabled) return this
     val currentOnPrevious by rememberUpdatedState(onPrevious)
     val currentOnNext by rememberUpdatedState(onNext)
+    val currentOnDragOffsetChange by rememberUpdatedState(onDragOffsetChange)
     var totalDrag by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val offset =
@@ -280,6 +283,9 @@ internal fun Modifier.artworkSwipe(
                 },
             label = "artworkSwipe",
         )
+    LaunchedEffect(offset.value) {
+        currentOnDragOffsetChange?.invoke(offset.value)
+    }
     return graphicsLayer { translationX = offset.value }
         .pointerInput(sensitivity) {
             detectHorizontalDragGestures(
@@ -287,6 +293,7 @@ internal fun Modifier.artworkSwipe(
                 onHorizontalDrag = { change, dragAmount ->
                     change.consume()
                     totalDrag += dragAmount
+                    currentOnDragOffsetChange?.invoke(totalDrag)
                 },
                 onDragEnd = {
                     val threshold = artworkSwipeThresholdPx(size.width.toFloat(), sensitivity)
@@ -303,6 +310,69 @@ internal fun Modifier.artworkSwipe(
                 },
             )
         }
+}
+
+@Composable
+private fun ArtworkSwipeAdjacentCard(
+    song: PlayerViewModel.QueueItemUiModel,
+    shape: Shape,
+    dragProgress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val clampedProgress = dragProgress.coerceIn(0f, 1f)
+    val scale = 0.90f + (0.10f * clampedProgress)
+    val alpha = 0.45f + (0.55f * clampedProgress)
+    Box(
+        modifier =
+            modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                }.aspectRatio(1f)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        if (!song.thumbnail.isNullOrBlank()) {
+            AsyncImage(
+                url = song.thumbnail,
+                contentDescription = song.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                        ),
+                    ).padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = song.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (song.artists.isNotBlank()) {
+                    Text(
+                        text = song.artists,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -812,6 +882,7 @@ fun PlayerScreen(
         }
     }
 
+    val previousSong = queueItems.getOrNull(currentQueueIndex - 1)
     val nextSong = queueItems.getOrNull(currentQueueIndex + 1)
     LaunchedEffect(currentSong?.id, nextSong?.id, shouldFetchLyrics) {
         if (shouldFetchLyrics && nextSong != null) {
@@ -1841,6 +1912,9 @@ fun PlayerScreen(
 
                                                 if (activeLyricsAboveArtwork) placeActiveLyrics()
 
+                                                var artworkSwipeDragPx by remember { mutableFloatStateOf(0f) }
+                                                var artworkCardWidthPx by remember { mutableFloatStateOf(0f) }
+                                                val artworkSwipeGapPx = with(LocalDensity.current) { 20.dp.toPx() }
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier =
@@ -1872,8 +1946,9 @@ fun PlayerScreen(
                                                                 sensitivity = Settings.shared.swipeSensitivity,
                                                                 onPrevious = viewModel::previous,
                                                                 onNext = viewModel::next,
+                                                                onDragOffsetChange = { artworkSwipeDragPx = it },
                                                             ).artworkSeekGestures(
-                                                                seekEnabled = !isListenTogetherGuest,
+                                                                seekEnabled = !isListenTogetherGuest && !artworkSwipeEnabled,
                                                                 stepMs = artworkSeekStepMs,
                                                                 onTap =
                                                                     if (isCanvasBackdropVisible && allowArtworkExpansion) {
@@ -1920,6 +1995,35 @@ fun PlayerScreen(
                                                                 bottomSheetState.isCollapsed
                                                         )
                                                     ) {
+                                                        val dragFraction =
+                                                            if (artworkCardWidthPx > 0f) {
+                                                                (abs(artworkSwipeDragPx) / (artworkCardWidthPx * 0.55f))
+                                                                    .coerceIn(0f, 1f)
+                                                            } else {
+                                                                0f
+                                                            }
+                                                        if (artworkSwipeEnabled && artworkCardWidthPx > 0f && artworkSwipeDragPx > 2f && previousSong != null) {
+                                                            ArtworkSwipeAdjacentCard(
+                                                                song = previousSong,
+                                                                shape = albumArtShape,
+                                                                dragProgress = dragFraction,
+                                                                modifier =
+                                                                    Modifier.graphicsLayer {
+                                                                        translationX = -(artworkCardWidthPx + artworkSwipeGapPx)
+                                                                    },
+                                                            )
+                                                        }
+                                                        if (artworkSwipeEnabled && artworkCardWidthPx > 0f && artworkSwipeDragPx < -2f && nextSong != null) {
+                                                            ArtworkSwipeAdjacentCard(
+                                                                song = nextSong,
+                                                                shape = albumArtShape,
+                                                                dragProgress = dragFraction,
+                                                                modifier =
+                                                                    Modifier.graphicsLayer {
+                                                                        translationX = artworkCardWidthPx + artworkSwipeGapPx
+                                                                    },
+                                                            )
+                                                        }
                                                         with(sharedTransitionScope) {
                                                             Box(
                                                                 modifier =
@@ -1932,7 +2036,8 @@ fun PlayerScreen(
                                                                             animatedVisibilityScope = this@AnimatedContent,
                                                                             boundsTransform = albumArtBoundsTransform,
                                                                             clipInOverlayDuringTransition = OverlayClip(albumArtShape),
-                                                                        ).aspectRatio(1f)
+                                                                        ).onSizeChanged { artworkCardWidthPx = it.width.toFloat() }
+                                                                        .aspectRatio(1f)
                                                                         .clip(albumArtShape),
                                                             ) {
                                                                 CrossfadeArtwork(

@@ -526,6 +526,7 @@ internal fun HomeTopBar(
     onChipClick: (Chip) -> Unit,
     modifier: Modifier = Modifier,
     profileImageUrl: String? = null,
+    isWrappedSelected: Boolean = false,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     Column(
@@ -570,8 +571,8 @@ internal fun HomeTopBar(
                         onClick = onWrappedClick,
                         modifier = Modifier.height(36.dp),
                         shape = CircleShape,
-                        color = colorScheme.primaryContainer,
-                        contentColor = colorScheme.onPrimaryContainer,
+                        color = if (isWrappedSelected) colorScheme.primary else colorScheme.primaryContainer,
+                        contentColor = if (isWrappedSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer,
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp),

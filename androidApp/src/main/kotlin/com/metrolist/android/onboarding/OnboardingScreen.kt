@@ -1,7 +1,9 @@
 package com.metrolist.android.onboarding
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,17 +31,18 @@ import com.metrolist.shared.generated.resources.brand_discord
 import com.metrolist.shared.generated.resources.brand_google
 import com.metrolist.shared.generated.resources.brand_lastfm
 import com.metrolist.shared.generated.resources.continue_action
-import com.metrolist.shared.generated.resources.finish
 import com.metrolist.shared.generated.resources.no
 import com.metrolist.shared.generated.resources.onboarding_artists_continue
 import com.metrolist.shared.generated.resources.onboarding_artists_description
 import com.metrolist.shared.generated.resources.onboarding_artists_pick_more
+import com.metrolist.shared.generated.resources.onboarding_artists_skip
 import com.metrolist.shared.generated.resources.onboarding_artists_title
 import com.metrolist.shared.generated.resources.onboarding_begin_setup
 import com.metrolist.shared.generated.resources.onboarding_continue_without_migration
 import com.metrolist.shared.generated.resources.onboarding_crash_reports_description
 import com.metrolist.shared.generated.resources.onboarding_crash_reports_title
 import com.metrolist.shared.generated.resources.onboarding_finish_description
+import com.metrolist.shared.generated.resources.onboarding_finish_start_listening
 import com.metrolist.shared.generated.resources.onboarding_finish_title
 import com.metrolist.shared.generated.resources.onboarding_language_lyrics_description
 import com.metrolist.shared.generated.resources.onboarding_library_migrated_description
@@ -54,12 +57,12 @@ import com.metrolist.shared.generated.resources.onboarding_migration_title
 import com.metrolist.shared.generated.resources.onboarding_notifications_denied
 import com.metrolist.shared.generated.resources.onboarding_notifications_description
 import com.metrolist.shared.generated.resources.onboarding_notifications_title
-import com.metrolist.shared.generated.resources.onboarding_playback_description
 import com.metrolist.shared.generated.resources.onboarding_profile_description
 import com.metrolist.shared.generated.resources.onboarding_profile_title
+import com.metrolist.shared.generated.resources.onboarding_setup_description
+import com.metrolist.shared.generated.resources.onboarding_setup_title
 import com.metrolist.shared.generated.resources.onboarding_welcome_description
 import com.metrolist.shared.generated.resources.settings_localization
-import com.metrolist.shared.generated.resources.settings_playback
 import com.metrolist.shared.generated.resources.side_menu_welcome
 import com.metrolist.shared.generated.resources.yes
 import com.metrolist.shared.settings.Settings
@@ -97,6 +100,17 @@ internal fun OnboardingScreen(
         mutableStateOf(Settings.shared.localProfileAvatarUri.ifBlank { CartoonAvatarPreset.CAT.uri })
     }
     var selectedFavoriteArtists by remember { mutableStateOf<Map<String, OnboardingFavoriteArtist>>(emptyMap()) }
+    var artistsLoadFailed by rememberSaveable { mutableStateOf(false) }
+    var notificationsEnabled by rememberSaveable {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED && Settings.shared.updateNotifications
+            } else {
+                Settings.shared.updateNotifications
+            },
+        )
+    }
     val pages =
         remember(hasLegacyInstallation, libraryStartedFresh) {
             buildList {
@@ -106,8 +120,6 @@ internal fun OnboardingScreen(
                 if (hasLegacyInstallation && !libraryStartedFresh) add(OnboardingPage.MIGRATION)
                 if (hasLegacyInstallation && !libraryStartedFresh) add(OnboardingPage.MIGRATION_COMPLETE)
                 if (isCrashReportingAvailable()) add(OnboardingPage.CRASH_REPORTS)
-                add(OnboardingPage.NOTIFICATIONS)
-                add(OnboardingPage.LANGUAGE_LYRICS)
                 add(OnboardingPage.PLAYBACK)
                 add(OnboardingPage.FINISH)
             }
@@ -142,7 +154,8 @@ internal fun OnboardingScreen(
     val notificationsLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             Settings.shared.updateNotifications = granted
-            if (granted) nextPage() else error = notificationsDenied
+            notificationsEnabled = granted
+            if (!granted) error = notificationsDenied else error = null
         }
     val safePageIndex = pages.indexOfFirst { it.name == currentPageName }.coerceAtLeast(0)
     val page = pages[safePageIndex]
@@ -158,7 +171,7 @@ internal fun OnboardingScreen(
                     libraryStartedFresh = true
                     error = null
                     currentPageName =
-                        if (isCrashReportingAvailable()) OnboardingPage.CRASH_REPORTS.name else OnboardingPage.NOTIFICATIONS.name
+                        if (isCrashReportingAvailable()) OnboardingPage.CRASH_REPORTS.name else OnboardingPage.PLAYBACK.name
                 } else {
                     nextPage()
                 }
@@ -197,7 +210,7 @@ internal fun OnboardingScreen(
                     OnboardingPage.CRASH_REPORTS -> MetrolistIcons.Outlined.Security
                     OnboardingPage.NOTIFICATIONS -> MetrolistIcons.Outlined.NotificationsNone
                     OnboardingPage.LANGUAGE_LYRICS -> MetrolistIcons.Outlined.Language
-                    OnboardingPage.PLAYBACK -> MetrolistIcons.Outlined.PlayArrow
+                    OnboardingPage.PLAYBACK -> MetrolistIcons.Outlined.Tune
                     OnboardingPage.FINISH -> MetrolistIcons.Filled.Check
                 },
             step = index + 1,
@@ -245,16 +258,19 @@ internal fun OnboardingScreen(
                     }
 
                     OnboardingPage.FINISH -> {
-                        stringResource(Res.string.finish)
+                        stringResource(Res.string.onboarding_finish_start_listening)
                     }
                 },
             secondaryLabel =
                 when (page) {
                     OnboardingPage.WELCOME,
                     OnboardingPage.PROFILE_SETUP,
-                    OnboardingPage.FAVORITE_ARTISTS,
                     -> {
                         null
+                    }
+
+                    OnboardingPage.FAVORITE_ARTISTS -> {
+                        if (artistsLoadFailed) stringResource(Res.string.onboarding_artists_skip) else null
                     }
 
                     OnboardingPage.MIGRATION -> {
@@ -345,9 +361,18 @@ internal fun OnboardingScreen(
                 when (page) {
                     OnboardingPage.WELCOME,
                     OnboardingPage.PROFILE_SETUP,
-                    OnboardingPage.FAVORITE_ARTISTS,
                     -> {
                         null
+                    }
+
+                    OnboardingPage.FAVORITE_ARTISTS -> {
+                        if (artistsLoadFailed) {
+                            {
+                                nextPage()
+                            }
+                        } else {
+                            null
+                        }
                     }
 
                     OnboardingPage.MIGRATION -> {
@@ -440,6 +465,10 @@ internal fun OnboardingScreen(
             onRestore = { onComplete(sendCrashReports, OnboardingDestination.BACKUP_RESTORE) },
             customPageContent = { targetPage ->
                 when (targetPage) {
+                    OnboardingPage.WELCOME -> {
+                        OnboardingWelcomeFeatures()
+                    }
+
                     OnboardingPage.PROFILE_SETUP -> {
                         OnboardingProfileSetupFeature(
                             profileName = onboardingProfileName,
@@ -460,6 +489,69 @@ internal fun OnboardingScreen(
                                         selectedFavoriteArtists + (artist.id to artist)
                                     }
                             },
+                            onLoadFailedChange = { failed -> artistsLoadFailed = failed },
+                        )
+                    }
+
+                    OnboardingPage.PLAYBACK -> {
+                        OnboardingQuickSetupFeature(
+                            notificationsEnabled = notificationsEnabled,
+                            onNotificationsToggle = { enable ->
+                                if (enable) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        val alreadyGranted =
+                                            ContextCompat.checkSelfPermission(
+                                                context,
+                                                Manifest.permission.POST_NOTIFICATIONS,
+                                            ) == PackageManager.PERMISSION_GRANTED
+                                        if (alreadyGranted) {
+                                            Settings.shared.updateNotifications = true
+                                            notificationsEnabled = true
+                                            error = null
+                                        } else {
+                                            notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    } else {
+                                        Settings.shared.updateNotifications = true
+                                        notificationsEnabled = true
+                                    }
+                                } else {
+                                    Settings.shared.updateNotifications = false
+                                    notificationsEnabled = false
+                                    error = null
+                                }
+                            },
+                            languageSection = {
+                                OnboardingPreferences(
+                                    page = OnboardingPage.LANGUAGE_LYRICS,
+                                    host =
+                                        SharedSettingsHost(
+                                            platform = SettingsPlatform.ANDROID,
+                                            onClose = {},
+                                            availablePages =
+                                                setOf(
+                                                    SettingsPageId.LYRICS_AI_TRANSLATION,
+                                                    SettingsPageId.LYRICS_ROMANIZATION,
+                                                ),
+                                            hostChoices = mapOf(SettingsHostChoice.APP_LANGUAGE to languages),
+                                            onHostChoiceSelected = { _, selected ->
+                                                Settings.shared.appLanguage = selected
+                                                AppLocale.applySelection(context, selected)
+                                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                                    context.findActivity()?.recreate()
+                                                }
+                                            },
+                                        ),
+                                )
+                            },
+                        )
+                    }
+
+                    OnboardingPage.FINISH -> {
+                        OnboardingFinishSummaryCard(
+                            profileName = onboardingProfileName,
+                            avatarUri = onboardingAvatarUri,
+                            selectedArtistCount = selectedFavoriteArtists.size,
                         )
                     }
 
@@ -482,7 +574,7 @@ private fun OnboardingPage.title(): String =
             OnboardingPage.CRASH_REPORTS -> Res.string.onboarding_crash_reports_title
             OnboardingPage.NOTIFICATIONS -> Res.string.onboarding_notifications_title
             OnboardingPage.LANGUAGE_LYRICS -> Res.string.settings_localization
-            OnboardingPage.PLAYBACK -> Res.string.settings_playback
+            OnboardingPage.PLAYBACK -> Res.string.onboarding_setup_title
             OnboardingPage.FINISH -> Res.string.onboarding_finish_title
         },
     )
@@ -499,7 +591,7 @@ private fun OnboardingPage.description(): String =
             OnboardingPage.CRASH_REPORTS -> Res.string.onboarding_crash_reports_description
             OnboardingPage.NOTIFICATIONS -> Res.string.onboarding_notifications_description
             OnboardingPage.LANGUAGE_LYRICS -> Res.string.onboarding_language_lyrics_description
-            OnboardingPage.PLAYBACK -> Res.string.onboarding_playback_description
+            OnboardingPage.PLAYBACK -> Res.string.onboarding_setup_description
             OnboardingPage.FINISH -> Res.string.onboarding_finish_description
         },
     )

@@ -16,6 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import com.metrolist.shared.generated.resources.*
 import com.metrolist.shared.settings.KeepScreenOnMode
+import com.metrolist.shared.settings.LockScreenTemplate
 import com.metrolist.shared.settings.LoudnessLevel
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -35,6 +36,16 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
             SettingsChoice("LOW", stringResource(Res.string.audio_quality_low)),
             SettingsChoice("AUTO", stringResource(Res.string.audio_quality_auto)),
             SettingsChoice("HIGH", stringResource(Res.string.audio_quality_high)),
+            SettingsChoice("MP4", stringResource(Res.string.audio_quality_mp4)),
+        )
+    val lockScreenTemplateChoices =
+        listOf(
+            SettingsChoice(LockScreenTemplate.EDITORIAL.name, stringResource(Res.string.lock_screen_template_editorial)),
+            SettingsChoice(LockScreenTemplate.VINYL.name, stringResource(Res.string.lock_screen_template_vinyl)),
+            SettingsChoice(LockScreenTemplate.COMPACT_CARD.name, stringResource(Res.string.lock_screen_template_compact)),
+            SettingsChoice(LockScreenTemplate.LYRICS.name, stringResource(Res.string.lock_screen_template_lyrics)),
+            SettingsChoice(LockScreenTemplate.POSTER.name, stringResource(Res.string.lock_screen_template_poster)),
+            SettingsChoice(LockScreenTemplate.MINIMAL_OLED.name, stringResource(Res.string.lock_screen_template_oled)),
         )
     val loudnessLevelChoices =
         LoudnessLevel.entries.map { level ->
@@ -57,6 +68,34 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
         icon = MetrolistIcons.Outlined.PlayArrow,
         tone = SettingsTone.ROSE,
     ) {
+        if (host.platform == SettingsPlatform.ANDROID) {
+            group("lockScreenPlayerGroup", stringResource(Res.string.lock_screen_section_title)) {
+                switch(
+                    id = "lockScreenPlayerPlayback",
+                    title = stringResource(Res.string.lock_screen_player),
+                    description = stringResource(Res.string.lock_screen_player_description),
+                    checked = settings.lockScreenPlayer,
+                ) { settings.lockScreenPlayer = it }
+                if (settings.lockScreenPlayer) {
+                    custom(
+                        id = "lockScreenTemplate",
+                        title = stringResource(Res.string.lock_screen_template_title),
+                    ) {
+                        LockScreenTemplateVisualPicker(
+                            choices = lockScreenTemplateChoices,
+                            selected = settings.lockScreenTemplate,
+                            onSelect = { settings.lockScreenTemplate = it },
+                        )
+                    }
+                }
+                custom(
+                    id = "lockScreenSetupGuide",
+                    title = stringResource(Res.string.lock_screen_guide_title),
+                ) {
+                    LockScreenSetupGuideCard()
+                }
+            }
+        }
         if (host.platform != SettingsPlatform.IOS) {
             group("cast", stringResource(Res.string.settings_cast_title)) {
                 switch(

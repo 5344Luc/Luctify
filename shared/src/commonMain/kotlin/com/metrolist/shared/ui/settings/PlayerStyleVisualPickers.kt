@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,11 +23,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,12 +52,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.close
+import com.metrolist.shared.generated.resources.lock_screen_brand_oppo
+import com.metrolist.shared.generated.resources.lock_screen_brand_pixel
+import com.metrolist.shared.generated.resources.lock_screen_brand_samsung
+import com.metrolist.shared.generated.resources.lock_screen_brand_vivo
+import com.metrolist.shared.generated.resources.lock_screen_brand_xiaomi
+import com.metrolist.shared.generated.resources.lock_screen_guide_dialog_title
+import com.metrolist.shared.generated.resources.lock_screen_guide_intro
+import com.metrolist.shared.generated.resources.lock_screen_guide_subtitle
+import com.metrolist.shared.generated.resources.lock_screen_guide_title
+import com.metrolist.shared.generated.resources.lock_screen_steps_oppo
+import com.metrolist.shared.generated.resources.lock_screen_steps_pixel
+import com.metrolist.shared.generated.resources.lock_screen_steps_samsung
+import com.metrolist.shared.generated.resources.lock_screen_steps_vivo
+import com.metrolist.shared.generated.resources.lock_screen_steps_xiaomi
+import com.metrolist.shared.settings.LockScreenTemplate
 import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.PlayerType
 import com.metrolist.shared.settings.SliderStyle
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.theme.luctifyAccent
 import com.metrolist.shared.ui.theme.luctifyOnAccent
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -480,4 +508,335 @@ private fun MiniDot(
     size: Dp,
 ) {
     Box(Modifier.size(size).clip(CircleShape).background(color))
+}
+
+@Composable
+internal fun LockScreenTemplateVisualPicker(
+    choices: List<SettingsChoice>,
+    selected: LockScreenTemplate,
+    onSelect: (LockScreenTemplate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(choices, key = { it.id }) { choice ->
+            val template = runCatching { LockScreenTemplate.valueOf(choice.id) }.getOrNull() ?: return@items
+            VisualOptionCard(
+                label = choice.label,
+                selected = template == selected,
+                onClick = { onSelect(template) },
+                modifier = Modifier.width(108.dp),
+            ) {
+                LockScreenTemplateMiniPreview(template = template)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockScreenTemplateMiniPreview(template: LockScreenTemplate) {
+    val colorScheme = MaterialTheme.colorScheme
+    val accent = colorScheme.primary
+    val bgBrush =
+        when (template) {
+            LockScreenTemplate.MINIMAL_OLED -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
+            LockScreenTemplate.POSTER -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.72f), Color(0xFF101016)))
+            else -> Brush.verticalGradient(listOf(colorScheme.primaryContainer.copy(alpha = 0.6f), colorScheme.surfaceContainerHighest))
+        }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(124.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(bgBrush)
+                .padding(8.dp),
+    ) {
+        when (template) {
+            LockScreenTemplate.EDITORIAL -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.width(28.dp).height(6.dp).clip(CircleShape).background(colorScheme.onSurface.copy(alpha = 0.75f)))
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.8f)))
+                    MiniSquiggleBar(accent)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MiniDot(colorScheme.onSurface.copy(alpha = 0.55f), 5.dp)
+                        MiniDot(accent, 12.dp)
+                        MiniDot(colorScheme.onSurface.copy(alpha = 0.55f), 5.dp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.width(24.dp).height(6.dp).clip(CircleShape).background(colorScheme.secondaryContainer))
+                        Box(Modifier.width(24.dp).height(6.dp).clip(CircleShape).background(colorScheme.secondaryContainer))
+                    }
+                }
+            }
+
+            LockScreenTemplate.VINYL -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.width(24.dp).height(5.dp).clip(CircleShape).background(colorScheme.onSurface.copy(alpha = 0.7f)))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF16161B)),
+                    ) {
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(accent))
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color.Black))
+                    }
+                    MiniSquiggleBar(accent)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MiniDot(colorScheme.onSurface.copy(alpha = 0.55f), 5.dp)
+                        MiniDot(accent, 11.dp)
+                        MiniDot(colorScheme.onSurface.copy(alpha = 0.55f), 5.dp)
+                    }
+                }
+            }
+
+            LockScreenTemplate.COMPACT_CARD -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.padding(top = 8.dp).width(34.dp).height(10.dp).clip(CircleShape).background(colorScheme.onSurface.copy(alpha = 0.8f)))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(accent))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Box(Modifier.width(34.dp).height(4.dp).clip(CircleShape).background(colorScheme.onSurface.copy(alpha = 0.75f)))
+                                    Box(Modifier.width(22.dp).height(3.dp).clip(CircleShape).background(colorScheme.onSurfaceVariant.copy(alpha = 0.5f)))
+                                }
+                            }
+                            MiniSquiggleBar(accent)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MiniDot(colorScheme.onSurface.copy(alpha = 0.5f), 4.dp)
+                                MiniDot(accent, 9.dp)
+                                MiniDot(colorScheme.onSurface.copy(alpha = 0.5f), 4.dp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            LockScreenTemplate.LYRICS -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(accent))
+                        Box(Modifier.width(34.dp).height(4.dp).clip(CircleShape).background(colorScheme.onSurface.copy(alpha = 0.7f)))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.fillMaxWidth(0.75f).height(4.dp).clip(CircleShape).background(colorScheme.onSurfaceVariant.copy(alpha = 0.35f)))
+                        Box(Modifier.fillMaxWidth(0.95f).height(6.dp).clip(CircleShape).background(colorScheme.onSurface))
+                        Box(Modifier.fillMaxWidth(0.8f).height(4.dp).clip(CircleShape).background(colorScheme.onSurfaceVariant.copy(alpha = 0.35f)))
+                    }
+                    MiniSquiggleBar(accent)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MiniDot(colorScheme.onSurface.copy(alpha = 0.55f), 5.dp)
+                        MiniDot(accent, 11.dp)
+                        MiniDot(colorScheme.onSurface.copy(alpha = 0.55f), 5.dp)
+                    }
+                }
+            }
+
+            LockScreenTemplate.POSTER -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.align(Alignment.CenterHorizontally).width(30.dp).height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.fillMaxWidth(0.85f).height(7.dp).clip(CircleShape).background(Color.White))
+                        Box(Modifier.fillMaxWidth(0.5f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.7f)))
+                        MiniSquiggleBar(Color.White)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MiniDot(Color.White.copy(alpha = 0.7f), 5.dp)
+                            MiniDot(Color.White, 11.dp)
+                            MiniDot(Color.White.copy(alpha = 0.7f), 5.dp)
+                        }
+                    }
+                }
+            }
+
+            LockScreenTemplate.MINIMAL_OLED -> {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(Modifier.width(28.dp).height(7.dp).clip(CircleShape).background(Color.White))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(44.dp).clip(CircleShape).border(2.5.dp, accent, CircleShape).padding(4.dp),
+                    ) {
+                        Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF222226)))
+                    }
+                    MiniSquiggleBar(accent)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        MiniDot(Color.White.copy(alpha = 0.7f), 5.dp)
+                        MiniDot(Color.White, 11.dp)
+                        MiniDot(Color.White.copy(alpha = 0.7f), 5.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniSquiggleBar(color: Color) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(8.dp)) {
+        val midY = size.height / 2f
+        val splitX = size.width * 0.55f
+        drawLine(
+            color = color.copy(alpha = 0.25f),
+            start = Offset(splitX, midY),
+            end = Offset(size.width, midY),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        val path =
+            Path().apply {
+                moveTo(0f, midY)
+                val steps = 16
+                val amp = 2.dp.toPx()
+                for (i in 1..steps) {
+                    val x = (splitX * i) / steps
+                    val y = midY + sin((i.toFloat() / steps) * 4f * PI).toFloat() * amp
+                    lineTo(x, y)
+                }
+            }
+        drawPath(path = path, color = color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LockScreenSetupGuideCard(modifier: Modifier = Modifier) {
+    var showDialog by remember { mutableStateOf(false) }
+    val colorScheme = MaterialTheme.colorScheme
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .clickable(role = Role.Button) { showDialog = true },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = MetrolistIcons.Outlined.Info,
+                contentDescription = null,
+                tint = colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(Res.string.lock_screen_guide_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(Res.string.lock_screen_guide_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (showDialog) {
+        val brands =
+            listOf(
+                stringResource(Res.string.lock_screen_brand_xiaomi) to stringResource(Res.string.lock_screen_steps_xiaomi),
+                stringResource(Res.string.lock_screen_brand_samsung) to stringResource(Res.string.lock_screen_steps_samsung),
+                stringResource(Res.string.lock_screen_brand_oppo) to stringResource(Res.string.lock_screen_steps_oppo),
+                stringResource(Res.string.lock_screen_brand_vivo) to stringResource(Res.string.lock_screen_steps_vivo),
+                stringResource(Res.string.lock_screen_brand_pixel) to stringResource(Res.string.lock_screen_steps_pixel),
+            )
+        var selectedBrand by remember { mutableIntStateOf(0) }
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(stringResource(Res.string.lock_screen_guide_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(Res.string.lock_screen_guide_intro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        brands.forEachIndexed { index, (brandName, _) ->
+                            FilterChip(
+                                selected = selectedBrand == index,
+                                onClick = { selectedBrand = index },
+                                label = { Text(brandName, fontSize = 12.sp) },
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = brands[selectedBrand].second,
+                            style = MaterialTheme.typography.bodySmall,
+                            lineHeight = 19.sp,
+                            color = colorScheme.onSurface,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(stringResource(Res.string.close))
+                }
+            },
+        )
+    }
 }

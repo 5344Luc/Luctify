@@ -784,33 +784,6 @@ fun MetrolistApp(
         val currentSong by playerConnection.currentSong.collectAsState(initial = null)
         val isPlaying by playerConnection.isPlaying.collectAsState()
         val hasMedia = currentSong != null
-        val lockScreenPlayerEnabled = Settings.shared.lockScreenPlayer
-        DisposableEffect(context, lockScreenPlayerEnabled, hasMedia) {
-            val activity = context.findActivity()
-            val showOnLockScreen = lockScreenPlayerEnabled && hasMedia
-            if (activity != null) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    activity.setShowWhenLocked(showOnLockScreen)
-                } else {
-                    @Suppress("DEPRECATION")
-                    if (showOnLockScreen) {
-                        activity.window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-                    } else {
-                        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-                    }
-                }
-            }
-            onDispose {
-                if (activity != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                        activity.setShowWhenLocked(false)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-                    }
-                }
-            }
-        }
         LaunchedEffect(Unit) {
             PlaybackSnackbarEvents.messages.collect { message ->
                 snackbarHostState.showSnackbar(message)
@@ -857,8 +830,9 @@ fun MetrolistApp(
         val captionHeight = WindowInsets.captionBar.getTop(LocalDensity.current)
         val statusBarHeight = WindowInsets.statusBars.getTop(LocalDensity.current)
         val hasDesktopCaption = shouldUseDesktopCaption(Build.VERSION.SDK_INT, captionHeight, useDesktopLayout, statusBarHeight)
+        val immersiveContent = remember { mutableStateOf(false) }
         val shouldShowNavigationBar =
-            (useDesktopUi || currentRoute in topLevelRoutes) &&
+            (useDesktopUi || currentRoute in topLevelRoutes || (currentRoute == Screen.Wrapped && !immersiveContent.value)) &&
                 !(currentRoute == Screen.Search && searchResultsVisible)
         val usesDirectionalNavigation = isAndroidTv || isAutomotive
         val navigationSuiteType = adaptiveLayout.navigationSuiteType
@@ -870,7 +844,6 @@ fun MetrolistApp(
         val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
         val shouldHideMiniPlayerForIme = adaptiveLayout.heightBreakpoint == AdaptiveHeightBreakpoint.COMPACT && isImeVisible
         val shouldShowMiniPlayer = hasMedia
-        val immersiveContent = remember { mutableStateOf(false) }
         val shouldRenderMiniPlayer = shouldShowMiniPlayer && !shouldHideMiniPlayerForIme
 
         val fixedHeaderRoutes =
@@ -881,10 +854,11 @@ fun MetrolistApp(
                     Screen.Library,
                     Screen.LocalFiles,
                     Screen.ListenTogether,
+                    Screen.Wrapped,
                     Screen.EasterEgg,
                 )
             }
-        val showFixedHeader = !useDesktopUi && currentRoute in fixedHeaderRoutes
+        val showFixedHeader = !useDesktopUi && currentRoute in fixedHeaderRoutes && !immersiveContent.value
         val topLevelScreens = remember { setOf(Screen.Library, Screen.EasterEgg) }
         val shouldShowTopBar =
             !showFixedHeader && navigationState.topLevelRoute in topLevelScreens && currentRoute in topLevelScreens
@@ -1908,9 +1882,16 @@ fun MetrolistApp(
                                                         chips = homeUiState.chips,
                                                         selectedChip = homeUiState.selectedChip,
                                                         profileImageUrl = headerProfileImageUrl,
+                                                        isWrappedSelected = currentRoute == Screen.Wrapped,
                                                         onProfileClick = openProfileDrawer,
                                                         onSettingsClick = { navigator.navigate(Screen.Settings) },
-                                                        onWrappedClick = { navigator.navigate(Screen.Wrapped) },
+                                                        onWrappedClick = {
+                                                            if (currentRoute == Screen.Wrapped) {
+                                                                navigator.navigate(Screen.Home)
+                                                            } else {
+                                                                navigator.navigate(Screen.Wrapped)
+                                                            }
+                                                        },
                                                         onChipClick = { chip ->
                                                             homeViewModel.shared.toggleChip(
                                                                 if (homeUiState.selectedChip == chip) null else chip,
