@@ -97,3 +97,7 @@ HANDOFF.md
 .opencode
 .mcp.json
 /*.flatpak
+
+# Keep local only
+.githooks/
+.github/
