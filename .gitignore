@@ -98,6 +98,3 @@ HANDOFF.md
 .mcp.json
 /*.flatpak
 
-# Keep local only
-.githooks/
-.github/
