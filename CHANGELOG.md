@@ -4,6 +4,21 @@ All notable changes to **Luctify** are documented in this file.
 
 ---
 
+## [4.1.0] - 2026-12-10
+
+- **Version Code:** `4010000`
+- **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
+
+### New Features & Enhancements
+- **Pinned Local Folders on Home:** Pin folders from internal storage or mounted SD cards in **Local** directly to **Home** below Instant Mix. Supports duplicate folder names across different storage volumes, renders offline in airplane mode, shows **"SD card unavailable"** with disabled playback when an SD card is removed, and routes taps directly into the pinned folder.
+- **Customize Home Order:** Added a **Customize Home** sheet on Home to switch between **My music first** and **Discover first**, persisted across restarts.
+- **Play from Current Song’s Folder:** Added a **Play from this folder** action in Luctify player controls for local tracks, reusing the shared volume-aware folder lookup and queue builder (hidden for streaming tracks).
+- **Karaoke Mode (BETA):** Added a **Karaoke Mode (BETA)** toggle in the **Profile Drawer** that switches the Top Bar and Bottom Bar into a dedicated YouTube Videoke workspace (**Sing**, **Search**, **Queue** with reserved count badge, and **Saved**), locks playback to video mode with keep-screen-on, and automatically restores your last Music Mode song when exiting or closing the app.
+- **Instagram & Facebook Story Sharing Fix:** Fixed a cancelled coroutine on menu dismissal, added `ClipData` URI grants and `source_application` extras, switched Story cards to fresh timestamped JPEG files, and routed Facebook Story sharing reliably via direct package `ACTION_SEND`.
+- **Attribution Updates:** Updated the Profile Drawer and About footers to **Luctify · Maintained by Louie (5344Luc)** and listed **InnerTubeX by MetrolistGroup** separately in About.
+
+---
+
 ## [3.0.2] - 2026-12-07
 
 - **Version Code:** `3000002`
@@ -36,7 +51,7 @@ All notable changes to **Luctify** are documented in this file.
 
 ### UI Redesign & Navigation
 - **Fixed Translucent Top Bar:** Replaced the collapsing top bar with a static, blurred single-row header pinned consistently across **Home**, **History**, **Library**, and **Local** (hiding on **Search**), featuring Profile, Settings, Wrapped, and horizontally scrollable mood chips.
-- **Play Store-Style Bottom Navigation Bar:** Replaced the floating pill with a full-width rounded translucent bottom bar (`26.dp` top corners, subtle progressive blur, animated pill indicator, and high-contrast labels) with **Home**, **History**, **Library**, **Local**, and **Search**.
+- **Full-Width Rounded Bottom Navigation Bar:** Replaced the floating pill with a full-width rounded translucent bottom bar (`26.dp` top corners, subtle progressive blur, animated pill indicator, and high-contrast labels) with **Home**, **History**, **Library**, **Local**, and **Search**.
 - **Mini Player & Layout Harmony:** Refined the mini player (`58.dp` height, `16.dp` corners, `0.94` surface alpha, soft `0.5.dp` border) floating cleanly `6.dp` above the bottom bar; aligned **History** edge-to-edge under the fixed header and standardized `36.dp` filter chips and `12.dp` list thumbnails.
 - **Light Default App Icon & Empty Library Artwork:** Updated the default launcher icon to the light variant and redesigned empty library/newly created playlist thumbnails with themed Material 3 gradients and circular icon badges.
 
@@ -63,8 +78,8 @@ All notable changes to **Luctify** are documented in this file.
 
 ### Theme Engine & Typography
 - Bundled **Plus Jakarta Sans** (`Regular`, `Medium`, `SemiBold`, `Bold`) as the default font and tightened the entire Material typography scale.
-- Replaced Metrolist's default dark mode with **6 DaisyUI-inspired dark presets** (**Night** default, **Dim**, **Forest**, **Dracula**, **Sunset**, **Abyss**) and **8 accent colors** (**Amber** `#F5A30A` default, **Green**, **Cyan**, **Violet**, **Rose**, **Sky**, **Lime**, **Coral**).
-- Preserved **Song artwork adaptive colors** on top of DaisyUI dark surfaces when Material You + Song artwork colors are enabled.
+- Replaced Metrolist's default dark mode with **6 curated dark presets** (**Night** default, **Dim**, **Forest**, **Dracula**, **Sunset**, **Abyss**) and **8 accent colors** (**Amber** `#F5A30A` default, **Green**, **Cyan**, **Violet**, **Rose**, **Sky**, **Lime**, **Coral**).
+- Preserved **Song artwork adaptive colors** on top of dark surface themes when Material You + Song artwork colors are enabled.
 - Built a unified **Theme & Accent Studio** card in **Settings → Appearance** showing Mode, Dark Presets, and Accent Colors in one layout.
 
 ### Logo & App Icons

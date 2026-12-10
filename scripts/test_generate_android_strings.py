@@ -18,7 +18,7 @@ class GenerateAndroidStringsTest(unittest.TestCase):
         self.root = Path(temporary.name)
         self.catalog = self.root / 'shared/src/commonMain/composeResources'
         self.output = self.root / 'build/generated/androidStrings/res'
-        source = (ROOT / 'androidApp/build.gradle.kts').read_text()
+        source = (ROOT / 'app/build.gradle.kts').read_text()
         task = source.split('abstract class VerifyComposeResourcesTask', 1)[0]
         # The isolated build has no Android Gradle Plugin, so drop the bytecode-instrumentation imports.
         task = ''.join(

@@ -64,7 +64,7 @@ class CollectAndroidApksTest(unittest.TestCase):
     def metadata(root, variant, abis):
         elements = []
         for abi in abis:
-            name = f"androidApp-{abi}-{variant}.apk"
+            name = f"app-{abi}-{variant}.apk"
             (root / name).write_bytes(abi.encode())
             elements.append({
                 "filters": [] if abi == "universal" else [{"filterType": "ABI", "value": abi}],

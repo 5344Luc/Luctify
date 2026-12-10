@@ -19,16 +19,16 @@ deps:
 
 .PHONY: android-debug android-debug-clean android-release android-release-clean
 android-debug:
-	./gradlew :androidApp:assembleDebug
+	./gradlew :app:assembleDebug
 
 android-debug-clean:
-	./gradlew clean :androidApp:assembleDebug
+	./gradlew clean :app:assembleDebug
 
 android-release:
-	./gradlew :androidApp:assembleRelease
+	./gradlew :app:assembleRelease
 
 android-release-clean:
-	./gradlew clean :androidApp:assembleRelease
+	./gradlew clean :app:assembleRelease
 
 .PHONY: test lint format
 test:

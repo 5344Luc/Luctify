@@ -14,7 +14,7 @@ val opusCmakeVersion = "3.22.1"
 val opusAbis = listOf("arm64-v8a", "armeabi-v7a")
 
 android {
-    namespace = "com.metrolist.opus"
+    namespace = "com.luctify.opus"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

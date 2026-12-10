@@ -31,8 +31,8 @@ def main() -> None:
             'shared/Example.kt': 'Res.string.compose_name R.plurals.plural_name Res.array.array_name\n'
                                  'val keys = listOf("map_name") // comment_name\n'
                                  '"template_$id" + "concat_" + id',
-            'androidApp/Example.kt': 'R.string.android_name',
-            'androidApp/src/main/AndroidManifest.xml': '@string/xml_name',
+            'app/Example.kt': 'R.string.android_name',
+            'app/src/main/AndroidManifest.xml': '@string/xml_name',
             'iosApp/Example.swift': 'NSLocalizedString("swift_name", comment: "") + "swift_\\(id)"',
             'iosApp/Info.plist': '<string>plist_name</string>',
             'desktopApp/app.metainfo.xml': '<name>flatpak_name</name>',

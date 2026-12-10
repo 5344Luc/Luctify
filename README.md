@@ -1,7 +1,7 @@
 <div align="center">
   <h1>Luctify</h1>
   <h3>Shine a light on your sound</h3>
-  <p>A privacy-first Android YouTube Music &amp; local audio client designed by <a href="https://github.com/5344Luc">Louie (5344Luc)</a>, built on the <a href="https://github.com/MetrolistGroup/Metrolist">Metrolist</a> playback engine.</p>
+  <p>An Android music player for YouTube Music, local &amp; SD-card audio, and YouTube Videoke — maintained by <a href="https://github.com/5344Luc">Louie (5344Luc)</a>.</p>
   <p>
     <a href="https://github.com/5344Luc/Luctify/releases/latest">
       <img src="https://img.shields.io/github/v/release/5344Luc/Luctify?style=for-the-badge&color=F5A30A" alt="Latest Release" />
@@ -27,14 +27,14 @@
 
 ## Highlights
 
-- **Signature Luctify UI:** Fixed translucent blurred top bar pinned across **Home**, **History**, **Library**, and **Local**; Play Store-style full-width rounded bottom navigation bar; floating translucent mini player; **Plus Jakarta Sans** typography; light default **Stepped Cadence** app icon; and themed empty playlist covers.
-- **5 Full Player Styles & Visual Pickers:** Choose from **Luctify**, **Modern**, **Vintage**, **Classic**, and **Minimal** player layouts using interactive visual preview cards in **Settings → Appearance → Player Style**, plus swipe left/right on artwork to skip tracks and **Lock screen full controls**.
-- **Local Files (Device & SD Card):** Dedicated **Local** tab scanning all audio files across internal storage and mounted SD cards with folder browsing, storage filters, sorting, auto-refresh, and **Excluded folders** rules in **Settings → Storage** to skip voice/call recordings.
-- **Local-First Profile & Onboarding:** Left-side **Profile Drawer** with editable display name, photo upload, and **6 illustrated cartoon avatar presets**, plus a guided first-run onboarding flow with profile creation and favorite artist selection.
-- **Theme & Accent Studio:** 6 DaisyUI-inspired dark presets (**Night**, **Dim**, **Forest**, **Dracula**, **Sunset**, **Abyss**), 8 accent colors, and Material You / song artwork adaptive theming.
-- **Privacy-First Android Build:** Supports **Android 7.0+ (API 24+)** with all Sentry crash-reporting telemetry removed.
+- **Signature Luctify UI:** Fixed translucent blurred top bar pinned across **Home**, **History**, **Library**, and **Local**; full-width rounded bottom navigation bar; floating translucent mini player; **Plus Jakarta Sans** typography; light default **Stepped Cadence** app icon; and themed empty playlist covers.
+- **Local Files, Pinned Folders & Home Order:** Dedicated **Local** tab scanning internal storage and mounted SD cards with folder browsing, storage filters, sorting, auto-refresh, and **Excluded folders** rules. Pin favorite local or SD-card folders directly to **Home** (works offline in airplane mode and handles SD-card removal gracefully), customize Home order (**My music first** vs. **Discover first**), and jump straight into **Play from this folder** from the Luctify player controls.
+- **Karaoke Mode (BETA):** Toggle **Karaoke Mode (BETA)** from the Profile Drawer to switch into a dedicated YouTube Videoke top bar and bottom bar (**Sing**, **Search**, **Queue** with reserved song badge, and **Saved**) with video-focused playback, keep-screen-on, and automatic restoration of your last Music Mode song when exiting.
+- **5 Full Player Styles & Lock Screen Templates:** Choose from **Luctify**, **Modern**, **Vintage**, **Classic**, and **Minimal** player layouts using visual preview cards, swipe left/right on artwork to skip tracks with live cover preview, share Now Playing Story cards to **Instagram** and **Facebook**, and customize **6 Material You lock screen player templates**.
+- **Wrapped Hub & Local-First Profile:** Dedicated **Wrapped Hub** and 8-chapter animated Story, left-side **Profile Drawer** with editable display name, photo upload, and **6 illustrated cartoon avatar presets**, plus a dynamic first-run onboarding flow.
+- **Theme & Accent Studio:** 6 curated dark surface presets (**Night**, **Dim**, **Forest**, **Dracula**, **Sunset**, **Abyss**), 8 accent colors, and Material You / song artwork adaptive theming.
 - **Full Music Experience:** Ad-free YouTube Music streaming (with or without signing in), offline downloads, synchronized lyrics with translation & romanization, **LuctifyEQ** built-in equalizer, Shazam music recognition, Listen Together, Discord Rich Presence, Last.fm / ListenBrainz scrobbling, and Google Cast / DLNA / SONOS casting.
-- **Built-in Updater:** Automatically checks for new Android releases from `5344Luc/Luctify`.
+- **Privacy-First Android Build:** Supports **Android 7.0+ (API 24+)** with Sentry crash-reporting telemetry removed and a built-in updater checking `5344Luc/Luctify` releases.
 
 ## Download & Changelog
 
@@ -43,21 +43,18 @@
 
 ## Support Luctify
 
-Luctify is free and open-source under **GPL-3.0**. Support Luctify's UI redesign and ongoing Android updates on Ko-fi:
+Luctify is free and open-source under **GPL-3.0**. Support Luctify's ongoing Android development on Ko-fi:
 
 [![Buy Louie a Coffee](https://img.shields.io/badge/Ko--fi-Buy%20Louie%20a%20Coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/5344louie)
 
-## Attribution & Open Source Credits
+## Credits & License
 
-Luctify is a modified derivative of **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** (baseline `v14.0.1`), licensed under the **GNU General Public License v3.0** ([LICENSE](LICENSE)).
-
-| Project | Contribution |
-| --- | --- |
-| [Metrolist](https://github.com/MetrolistGroup/Metrolist) | Upstream YouTube Music client foundation & architecture |
-| [InnerTubeX](https://github.com/MetrolistGroup/innertubex) | YouTube streaming & extraction engine |
-| [MusicRecognizer](https://github.com/aleksey-saenko/MusicRecognizer) | Music recognition through the Shazam API |
-| Lyprio | Lyrics provider |
-| [metroserver](https://github.com/MetrolistGroup/metroserver) | Listen Together real-time synchronization backend |
+- **Luctify** — Maintained by **Louie (5344Luc)**
+- Core architecture derived from **[Metrolist](https://github.com/MetrolistGroup/Metrolist)** (GPL-3.0) by MetrolistGroup
+- YouTube Music dependency: **[InnerTubeX](https://github.com/MetrolistGroup/innertubex)** by MetrolistGroup
+- Listen Together backend: **[metroserver](https://github.com/MetrolistGroup/metroserver)** by MetrolistGroup
+- Music recognition: **[MusicRecognizer](https://github.com/aleksey-saenko/MusicRecognizer)** (Shazam API)
+- Lyrics provider: **Lyprio**
 
 ## Branding & Redistribution Notice
 
@@ -70,3 +67,7 @@ Luctify’s source code is licensed under **GPL-3.0** ([LICENSE](LICENSE)) and i
 
 > [!NOTE]
 > This project is not affiliated with, funded, authorized, or endorsed by YouTube, Google LLC, or MetrolistGroup. All trademarks belong to their respective owners.
+
+<div align="center">
+  <sub>Luctify v4.1.0<br/>Maintained by Louie (5344Luc) · GPL-3.0</sub>
+</div>
