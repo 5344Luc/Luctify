@@ -687,6 +687,7 @@ class DefaultStreamResolver(
         val shouldLookupMv =
             hints.wantVideo &&
                 sourceSong != null &&
+                sourceSong.karaokeTurn == null &&
                 !sourceSong.isVideoSong &&
                 !sourceSong.isLocal &&
                 !sourceSong.isPodcast &&
@@ -724,7 +725,9 @@ class DefaultStreamResolver(
             extractVideoId = videoId
             if (sourceSong?.isVideoSong == true) {
                 counterpartSource = "Direct Video Track"
-            } else if (sourceSong != null && !sourceSong.isVideoSong && hints.wantVideo && !sourceSong.isPodcast) {
+            } else if (sourceSong != null && sourceSong.karaokeTurn == null &&
+                !sourceSong.isVideoSong && hints.wantVideo && !sourceSong.isPodcast
+            ) {
                 extractWantVideo = false
             }
         }

@@ -261,12 +261,12 @@ internal class AndroidQueueTransitions(
         val wantNextVideo =
             shouldRequestQueueVideo(
                 isVideoSong = nextSong.isVideoSong,
-                isVideoModeActive = Settings.shared.videoViewerVisible,
+                isVideoModeActive = nextSong.karaokeTurn?.let { !it.audioOnly } ?: Settings.shared.videoViewerVisible,
                 isLocal = nextSong.isLocal || nextSong.id.startsWith("local_"),
                 isPodcast = nextSong.isPodcast,
                 videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
             )
-        val attempt = NextTrackPreloadAttempt(trigger.currentPlaybackInstanceId, nextSong.id, wantNextVideo)
+        val attempt = NextTrackPreloadAttempt(trigger.currentPlaybackInstanceId, nextSong.id, wantNextVideo, nextSong.karaokeTurn?.id)
         if (nextTrackPreloadAttempt == attempt) return
         cancelNextTrackPreload(resetAttempt = false)
         nextTrackPreloadAttempt = attempt
@@ -692,10 +692,10 @@ internal class AndroidQueueTransitions(
             player.currentPlaybackResource.value?.videoId == currentVideoId &&
             player.songQueue.value
                 .getOrNull(player.currentMediaItemIndex.value + 1)
-                ?.id == nextSong.id &&
+                ?.let { it.id == nextSong.id && it.karaokeTurn == nextSong.karaokeTurn } == true &&
             shouldRequestQueueVideo(
                 isVideoSong = nextSong.isVideoSong,
-                isVideoModeActive = Settings.shared.videoViewerVisible,
+                isVideoModeActive = nextSong.karaokeTurn?.let { !it.audioOnly } ?: Settings.shared.videoViewerVisible,
                 isLocal = nextSong.isLocal || nextSong.id.startsWith("local_"),
                 isPodcast = nextSong.isPodcast,
                 videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
@@ -705,6 +705,7 @@ internal class AndroidQueueTransitions(
         val currentPlaybackInstanceId: Long,
         val nextVideoId: String,
         val wantVideo: Boolean,
+        val karaokeTurnId: String? = null,
     )
 }
 

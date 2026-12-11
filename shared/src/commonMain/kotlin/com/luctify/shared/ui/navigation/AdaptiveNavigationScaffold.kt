@@ -40,6 +40,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -110,7 +112,21 @@ class AdaptiveNavigationItem<T>(
     val icon: ImageVector,
     val selectedIcon: ImageVector = icon,
     val visible: Boolean = true,
+    val badgeCount: Int = 0,
 )
+
+@Composable
+private fun AdaptiveNavigationIcon(item: AdaptiveNavigationItem<*>, selected: Boolean, describe: Boolean = false) {
+    val icon = if (selected) item.selectedIcon else item.icon
+    val description = item.label.takeIf { describe }
+    if (item.badgeCount > 0) {
+        BadgedBox(badge = { Badge { Text(if (item.badgeCount > 99) "99+" else item.badgeCount.toString()) } }) {
+            Icon(icon, contentDescription = description)
+        }
+    } else {
+        Icon(icon, contentDescription = description)
+    }
+}
 
 enum class AdaptiveFormFactor {
     TOUCH,
@@ -334,10 +350,7 @@ fun <T> AdaptiveNavigationScaffold(
                         },
                         contentKey = { it },
                     ) { isSelected ->
-                        Icon(
-                            imageVector = if (isSelected) item.selectedIcon else item.icon,
-                            contentDescription = null,
-                        )
+                        AdaptiveNavigationIcon(item, isSelected)
                     }
                 },
                 label = { Text(item.label, fontFamily = MaterialTheme.typography.labelLarge.fontFamily) },
@@ -756,10 +769,7 @@ private fun <T> SlimNavigationBarContent(
                 selected = selected,
                 onClick = { onSelect(item.key) },
                 icon = {
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.icon,
-                        contentDescription = item.label,
-                    )
+                    AdaptiveNavigationIcon(item, selected, describe = true)
                 },
                 label = null,
                 iconPosition =

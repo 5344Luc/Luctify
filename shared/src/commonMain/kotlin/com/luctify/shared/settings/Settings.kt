@@ -452,6 +452,7 @@ class Settings(
     var pinnedLocalFolders by preference(PinnedLocalFoldersKey, "")
     var homeContentOrder by preference(HomeContentOrderKey, HomeContentOrder.MY_MUSIC_FIRST)
     var savedKaraokeSongs by preference(SavedKaraokeSongsKey, "")
+    var karaokeSongbooks by preference("karaokeSongbooks", "")
     var lockScreenPlayer by preference(LockScreenPlayerKey, true)
     var lockScreenTemplate by preference(LockScreenTemplateKey, LockScreenTemplate.EDITORIAL)
     var luctifyDarkTheme by preference(LuctifyDarkThemeKey, "NIGHT")

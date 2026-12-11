@@ -8,6 +8,7 @@ package com.luctify.android.di
 import coil3.ImageLoader
 import coil3.imageLoader
 import com.luctify.android.playback.AudioCacheManager
+import com.luctify.android.playback.KaraokeVideoDownloads
 import com.luctify.android.playback.ExoPlaybackBenchmarkPlayer
 import com.luctify.android.playback.PlayerConnection
 import com.luctify.android.playback.SongDownloadManager
@@ -59,6 +60,8 @@ val appModule =
                 database = get(),
             )
         }
+
+        single { KaraokeVideoDownloads(androidContext(), get()) }
 
         single<LocalAudioSource> {
             LocalAudioSource { id, song ->

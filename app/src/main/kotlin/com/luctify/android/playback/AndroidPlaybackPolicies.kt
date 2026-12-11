@@ -327,7 +327,7 @@ internal fun isQueuePlaybackModeCurrent(
     requestedWantVideo ==
         shouldRequestQueueVideo(
             isVideoSong = song.isVideoSong,
-            isVideoModeActive = currentVideoViewerVisible,
+            isVideoModeActive = song.karaokeTurn?.let { !it.audioOnly } ?: currentVideoViewerVisible,
             isLocal = song.isLocal || song.id.startsWith("local_"),
             isPodcast = song.isPodcast,
             videoPlaybackEnabled = videoPlaybackEnabled,

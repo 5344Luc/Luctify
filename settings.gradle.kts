@@ -53,7 +53,9 @@ dependencyResolutionManagement {
 
 rootProject.name = "Luctify"
 if (useLocalInnerTubeX) {
-    includeBuild("../innertubex") {
+    val localInnerTubeX = file("innertubex").takeIf { it.resolve("settings.gradle.kts").isFile }
+        ?: file("../innertubex")
+    includeBuild(localInnerTubeX) {
         dependencySubstitution {
             substitute(module("com.github.MetrolistGroup.innertubex:innertubex")).using(project(":"))
         }

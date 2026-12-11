@@ -53,6 +53,7 @@ import com.luctify.shared.listentogether.network.createListenTogetherMessageCode
 import com.luctify.shared.listentogether.network.isAllowedListenTogetherServerUrl
 import com.luctify.shared.listentogether.network.roomStateHash
 import com.luctify.shared.model.SongItem
+import com.luctify.shared.model.KaraokeTurn
 import com.luctify.shared.settings.ContentUndoHints
 import com.luctify.shared.settings.ContentUndoPage
 import com.luctify.shared.settings.Settings
@@ -215,6 +216,9 @@ class ListenTogetherManager(
     val connectionState: StateFlow<ListenTogetherConnectionState> = _connectionState.asStateFlow()
     private val _roomState = MutableStateFlow<RoomState?>(null)
     val roomState: StateFlow<RoomState?> = _roomState.asStateFlow()
+    @Volatile private var karaokeRoom = false
+    val isKaraokeRoom: Boolean get() = karaokeRoom
+    private val queueOnlyGuest: Boolean get() = karaokeRoom && _role.value == ListenTogetherRoomRole.GUEST
     private val _role = MutableStateFlow(ListenTogetherRoomRole.NONE)
     val role: StateFlow<ListenTogetherRoomRole> = _role.asStateFlow()
     private val _userId = MutableStateFlow<String?>(null)
@@ -506,13 +510,14 @@ class ListenTogetherManager(
             }
     }
 
-    fun createRoom(overrideUsername: String? = null): Boolean {
+    fun createRoom(overrideUsername: String? = null, karaoke: Boolean = false): Boolean {
         val username = overrideUsername?.trim() ?: _username.value
         val requestGeneration =
             synchronized(participationLock) {
                 if (!Settings.shared.listenTogetherEnabled) return false
                 if (!playbackParticipationAllowed || hasActiveOrPendingRoom || username.isBlank() || closed) return false
                 if (overrideUsername != null) setUsername(username)
+                karaokeRoom = karaoke
                 pendingAction = PendingAction.Create
                 awaitingRoomResponse = false
                 requestedRoomCode = null
@@ -526,6 +531,7 @@ class ListenTogetherManager(
     fun joinRoom(
         roomCode: String,
         overrideUsername: String? = null,
+        karaoke: Boolean = false,
     ): Boolean {
         val username = overrideUsername?.trim() ?: _username.value
         val requestGeneration =
@@ -535,6 +541,7 @@ class ListenTogetherManager(
                 val code = sanitizeRoomCode(roomCode)
                 if (code.isBlank()) return false
                 if (overrideUsername != null) setUsername(username)
+                karaokeRoom = karaoke
                 pendingAction = PendingAction.Join(code)
                 _joinRequestPending.value = true
                 awaitingRoomResponse = false
@@ -656,7 +663,8 @@ class ListenTogetherManager(
     }
 
     fun suggestTrack(song: SongItem) {
-        suggestTrack(song.toTrackInfo())
+        val track = song.toTrackInfo()
+        suggestTrack(if (queueOnlyGuest) track.copy(suggestedBy = _userId.value) else track)
     }
 
     fun suggestTrack(track: TrackInfo) {
@@ -1395,6 +1403,9 @@ class ListenTogetherManager(
 
             MessageTypes.BUFFER_WAIT -> {
                 if (payload is BufferWaitPayload) {
+                    if (queueOnlyGuest && _userId.value in payload.waitingFor && _roomState.value?.currentTrack?.id == payload.trackId) {
+                        send(MessageTypes.BUFFER_READY, BufferReadyPayload(payload.trackId, latestTrackRevision))
+                    }
                     log(ListenTogetherLogLevel.DEBUG, presentationText.text(ListenTogetherText.BUFFER_WAIT))
                 }
             }
@@ -1618,7 +1629,7 @@ class ListenTogetherManager(
         _role.value = if (becameHost) ListenTogetherRoomRole.HOST else ListenTogetherRoomRole.GUEST
         if (becameHost) {
             resetHostObservation()
-            _roomState.value?.let { applyRoomState(it, barrier = false) }
+            if (!karaokeRoom) _roomState.value?.let { applyRoomState(it, barrier = false) }
         }
         persistSession(isHost = becameHost)
         emitNotice(if (becameHost) ListenTogetherText.BECAME_HOST else ListenTogetherText.HOST_CHANGED)
@@ -1656,7 +1667,7 @@ class ListenTogetherManager(
                     _role.value == ListenTogetherRoomRole.HOST &&
                         (payload.originUserId == _userId.value || legacyEchoIndex >= 0)
                 if (ownEcho) _roomState.value = _roomState.value?.copy(queue = currentUpcomingTrackInfo())
-                if (_isInRoom.value && _role.value != ListenTogetherRoomRole.NONE && !ownEcho) {
+                if (_isInRoom.value && _role.value != ListenTogetherRoomRole.NONE && !ownEcho && !queueOnlyGuest) {
                     val published = lastQueueSnapshot
                     val canonical =
                         if (_role.value == ListenTogetherRoomRole.HOST && payload.revision == 0L &&
@@ -1676,6 +1687,15 @@ class ListenTogetherManager(
         }
         _roomState.value = _roomState.value?.let { ListenTogetherProtocolReducer.reduce(it, payload) }
         if (_role.value != ListenTogetherRoomRole.GUEST) return
+        if (queueOnlyGuest) {
+            if (payload.action == PlaybackActions.CHANGE_TRACK) {
+                // This member is ready for the turn as soon as the queue update arrives.
+                latestTrackRevision = payload.revision
+                val id = payload.trackInfo?.id ?: payload.trackId
+                if (id != null) send(MessageTypes.BUFFER_READY, BufferReadyPayload(id, payload.revision))
+            }
+            return
+        }
         when (payload.action) {
             PlaybackActions.PLAY -> {
                 if (updatePendingBarrier(payload, playing = true)) return
@@ -1755,7 +1775,7 @@ class ListenTogetherManager(
                 revision = maxOf(_roomState.value?.revision ?: 0L, payload.revision),
                 queueTitle = payload.queueTitle,
             )
-        if (_role.value != ListenTogetherRoomRole.GUEST) return
+        if (_role.value != ListenTogetherRoomRole.GUEST || queueOnlyGuest) return
         val track = payload.currentTrack
         if (track == null) {
             _failedRoomTrack.value = null
@@ -1920,7 +1940,7 @@ class ListenTogetherManager(
                 payload.trackInfo,
             )
         _pendingSuggestions.value = _pendingSuggestions.value.filterNot { it.id == payload.suggestionId } + suggestion
-        if (_autoApproveSongSuggestions.value) {
+        if (karaokeRoom || _autoApproveSongSuggestions.value) {
             synchronized(participationLock) { autoApprovingSuggestions[payload.suggestionId] = suggestion }
             sendSuggestionApproval(payload.suggestionId)
         }
@@ -1932,6 +1952,10 @@ class ListenTogetherManager(
         barrier: Boolean,
     ) {
         if (_role.value == ListenTogetherRoomRole.NONE) return
+        if (queueOnlyGuest) {
+            playback.setPlayingFromRemote(false)
+            return
+        }
         val track = state.currentTrack
         if (track != null && (hasLoadedRoomTrack || loadingTrackId == track.id)) {
             applyCanonicalQueue(state.queue)
@@ -2158,6 +2182,7 @@ class ListenTogetherManager(
     }
 
     private suspend fun applyCanonicalQueue(queue: List<TrackInfo>) {
+        if (queueOnlyGuest) return
         val canonical = canonicalUpcomingQueue(queue)
         // An idle room has no loaded track, so the guest loading guard would defer the clear forever
         // and leave a queue from an earlier session saved on disk. Handle that confirmed clear first.
@@ -2181,7 +2206,23 @@ class ListenTogetherManager(
                 canonical
             }
         val localById = localUpcoming.groupBy { it.id }.mapValues { (_, songs) -> ArrayDeque(songs) }
-        val merged = target.map { track -> track.mergeInto(localById[track.id]?.removeFirstOrNull()) }
+        val merged = target.mapIndexed { index, track ->
+            val local = localById[track.id]?.removeFirstOrNull()
+            val song = track.mergeInto(local)
+            val suggestedBy = track.suggestedBy
+            if (!karaokeRoom || _role.value != ListenTogetherRoomRole.HOST || (suggestedBy.isNullOrBlank() && local != null) ||
+                (suggestedBy != null && song.karaokeTurn?.singerName == suggestedBy)
+            ) {
+                song
+            } else {
+                val sender = suggestedBy?.takeUnless { it.isBlank() } ?: "unknown"
+                val singer = _roomState.value?.users?.firstOrNull { it.userId == suggestedBy }
+                val name = singer?.username ?: suggestedBy?.takeUnless { it.isBlank() } ?: "Guest"
+                val turn = song.karaokeTurn?.takeIf { it.singerId == "room:$sender" }
+                    ?: KaraokeTurn("room:${track.id}:$sender:${_roomState.value?.revision}:$index", "room:$sender", name)
+                song.copy(karaokeTurn = turn)
+            }
+        }
         // An idle room with no playable tracks is an explicit clear even when the live queue is already empty;
         // a queue saved from an earlier session must not survive it.
         if (merged != localUpcoming || (merged.isEmpty() && currentId == null)) {
@@ -2375,6 +2416,7 @@ class ListenTogetherManager(
         cancelDrift()
         _roomState.value = null
         _role.value = ListenTogetherRoomRole.NONE
+        karaokeRoom = false
         _userId.value = null
         authenticatedConnectionGeneration = -1L
         _roomAuthenticated.value = false
@@ -2593,12 +2635,12 @@ class ListenTogetherManager(
                 isHost.toString(),
                 sessionStartedAt.toString(),
                 _serverUrl.value,
-            ).joinToString(SESSION_SEPARATOR)
+            ).let { if (karaokeRoom) it + "karaoke" else it }.joinToString(SESSION_SEPARATOR)
     }
 
     private fun restoreSession() {
         val fields = Settings.shared.listenTogetherDesktopSession.split(SESSION_SEPARATOR)
-        if (fields.size != 6) return
+        if (fields.size !in 6..7) return
         val restoredUrl = fields[5].takeIf(::isAllowedListenTogetherServerUrl) ?: return
         sessionToken = fields[0].takeIf { it.isNotBlank() }
         restoredRoomCode = fields[1].takeIf { it.isNotBlank() }
@@ -2612,6 +2654,7 @@ class ListenTogetherManager(
         if (_username.value.isBlank()) _username.value = fields[2]
         sessionStartedAt = fields[4].toLongOrNull() ?: 0L
         _serverUrl.value = restoredUrl
+        karaokeRoom = fields.getOrNull(6) == "karaoke"
     }
 
     private fun emitNotice(key: ListenTogetherText) {
@@ -2644,6 +2687,13 @@ class ListenTogetherManager(
             album = album?.name,
             duration = (duration ?: 0L) * 1_000L,
             thumbnail = thumbnail,
+            suggestedBy = karaokeTurn?.takeIf { karaokeRoom }?.let { turn ->
+                when {
+                    turn.singerId == "room:unknown" -> turn.singerName
+                    turn.singerId.startsWith("room:") -> turn.singerId.removePrefix("room:")
+                    else -> turn.singerName
+                }
+            },
         )
 
     private fun TrackInfo.toSongItem(): SongItem = trackInfoToSongItem(omitNonPositiveDuration = true)

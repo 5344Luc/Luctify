@@ -296,6 +296,7 @@ class MusicService :
     private val streamResolver: StreamResolver by inject()
     private val tokenProvider: TokenProvider by inject()
     private val audioCacheManager: AudioCacheManager by inject()
+    private val karaokeVideoDownloads: KaraokeVideoDownloads by inject()
     private val musicVideoResolver: MusicVideoResolver by inject()
     private val database: MusicDatabase by inject()
     private val widgetManager: LuctifyWidgetManager by inject()
@@ -2063,7 +2064,9 @@ class MusicService :
             }
         }
         if (!PlaybackNetworkStateStore.current.connected && !request.song.isLocal &&
-            !request.song.id.startsWith("local_") && audioCacheManager.getCachedPlaybackResource(request.song, touch = false) == null
+            !request.song.id.startsWith("local_") &&
+            karaokeVideoDownloads.resource(request.song, wantVideo = false) == null &&
+            audioCacheManager.getCachedPlaybackResource(request.song, touch = false) == null
         ) {
             if (stagedShouldCommit == null) skipUnavailableOfflineSong(sessionId, request)
             return false
@@ -2071,7 +2074,7 @@ class MusicService :
         val wantVideo =
             shouldRequestQueueVideo(
                 isVideoSong = request.song.isVideoSong,
-                isVideoModeActive = Settings.shared.videoViewerVisible,
+                isVideoModeActive = request.song.karaokeTurn?.let { !it.audioOnly } ?: Settings.shared.videoViewerVisible,
                 videoPlaybackEnabled = Settings.shared.musicVideoPlaybackEnabled,
                 isLocal = request.song.isLocal || request.song.id.startsWith("local_"),
                 isPodcast = request.song.isPodcast,
@@ -2376,6 +2379,7 @@ class MusicService :
             if (stagedShouldCommit != null) return false
             if (!PlaybackNetworkStateStore.current.connected) {
                 if (!playbackSong.isLocal && !playbackSong.id.startsWith("local_") &&
+                    karaokeVideoDownloads.resource(playbackSong, wantVideo = false) == null &&
                     audioCacheManager.getCachedPlaybackResource(playbackSong, touch = false) == null
                 ) {
                     skipUnavailableOfflineSong(sessionId, request)
@@ -2443,7 +2447,8 @@ class MusicService :
             } else {
                 audioCacheManager.cachedSongIds()
             }
-        return { it in ids }
+        val karaokeIds = karaokeVideoDownloads.songs.value.mapTo(mutableSetOf(), SongItem::id)
+        return { it in ids || it in karaokeIds }
     }
 
     private suspend fun skipUnavailableOfflineSong(
@@ -2456,7 +2461,8 @@ class MusicService :
         val currentIndex = player.currentMediaItemIndex.value
         val repeatAll = _repeatMode.value == Player.REPEAT_MODE_ALL
         val isPlayable: suspend (SongItem) -> Boolean = { song ->
-            song.isLocal || song.id.startsWith("local_") || song.id in available
+            song.isLocal || song.id.startsWith("local_") || song.id in available ||
+                karaokeVideoDownloads.resource(song, wantVideo = false) != null
         }
         // Previous keeps moving backwards; without an earlier playable track it returns forwards as before.
         val next =
@@ -3218,8 +3224,11 @@ class MusicService :
                 )
             }
             val connected = PlaybackNetworkStateStore.current.connected
+            if (song.karaokeTurn != null || !connected) {
+                karaokeVideoDownloads.resource(song, wantVideo)?.let { return@withContext PlaybackFetchResult(resource = it) }
+            }
             // Video mode stays on across songs, but a plain song has no video of its own, so its saved file wins.
-            val skipSavedAudio = wantVideo && connected && (song.isVideoSong || song.isPodcast)
+            val skipSavedAudio = wantVideo && connected && (song.isVideoSong || song.isPodcast || song.karaokeTurn != null)
             cachedAudioResource(skipSavedAudio) { audioCacheManager.getCachedPlaybackResource(song) }
                 ?.let { return@withContext PlaybackFetchResult(resource = it) }
             if (!connected && !song.isLocal && !song.id.startsWith("local_")) return@withContext PlaybackFetchResult()

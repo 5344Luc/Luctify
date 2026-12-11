@@ -938,6 +938,7 @@ class PlayerConnection(
         playlistPage: PlaylistPage? = null,
         songsOnly: Boolean = false,
         startVideo: Boolean = false,
+        startPlaying: Boolean? = null,
     ) {
         if (songs.any { it.isUnavailable }) {
             val queue = MusicQueue().apply { setQueue(songs, startIndex) }
@@ -951,12 +952,13 @@ class PlayerConnection(
                     playlistPage,
                     songsOnly,
                     startVideo,
+                    startPlaying,
                 )
             }
             return
         }
         if (deferUntilConnected {
-                playQueue(songs, startIndex, queueTitle, finite, shuffleModeEnabled, playlistPage, songsOnly, startVideo)
+                playQueue(songs, startIndex, queueTitle, finite, shuffleModeEnabled, playlistPage, songsOnly, startVideo, startPlaying)
             }
         ) {
             return
@@ -1023,7 +1025,7 @@ class PlayerConnection(
             shuffleModeEnabled = shuffleModeEnabled,
             playlistPage = playlistPage,
             songsOnly = songsOnly,
-            startPlaying = localSongChangeStartsPlayback(),
+            startPlaying = startPlaying ?: localSongChangeStartsPlayback(),
             startVideo = startVideo,
         )
     }
@@ -1215,8 +1217,10 @@ class PlayerConnection(
         player.skipToQueueItem(if (toIndex >= 0) toIndex else index, resumePlayback = localSongChangeStartsPlayback())
     }
 
-    override fun skipToQueueEntry(entryKey: Long) {
-        if (deferUntilConnected { skipToQueueEntry(entryKey) }) return
+    override fun skipToQueueEntry(entryKey: Long) = selectQueueEntry(entryKey)
+
+    fun selectQueueEntry(entryKey: Long, startPlaying: Boolean? = null) {
+        if (deferUntilConnected { selectQueueEntry(entryKey, startPlaying) }) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val player = musicService?.player ?: return
         val state = player.queueState.value
@@ -1239,7 +1243,7 @@ class PlayerConnection(
             return
         }
         if (targetIndex != index) player.moveQueueItem(index, targetIndex)
-        player.skipToQueueItem(targetIndex, resumePlayback = localSongChangeStartsPlayback())
+        player.skipToQueueItem(targetIndex, resumePlayback = startPlaying ?: localSongChangeStartsPlayback())
     }
 
     fun setPlaybackPitch(pitch: Float) {
@@ -1409,7 +1413,7 @@ class PlayerConnection(
                     .drop(state.currentIndex + 1)
                     .filter { it.song.queueSourceTitle.isRecommendedQueueSource() }
                     .mapTo(mutableSetOf()) { it.song.id }
-            if (preparedSongs.none { it.id in recommendationIds }) {
+            if (preparedSongs.none { it.karaokeTurn == null && it.id in recommendationIds }) {
                 service.addToQueue(preparedSongs, playNext)
                 return
             }
@@ -1419,7 +1423,7 @@ class PlayerConnection(
                     state.entries
                         .withIndex()
                         .firstOrNull { (index, entry) ->
-                            index > state.currentIndex && entry.song.id == song.id &&
+                            song.karaokeTurn == null && index > state.currentIndex && entry.song.id == song.id &&
                                 entry.song.queueSourceTitle.isRecommendedQueueSource()
                         }?.value
                 if (existingEntry != null) {

@@ -212,7 +212,8 @@ internal class AndroidVideoModeController(
         song: SongItem,
         resource: PlaybackResource,
     ) {
-        val hasVideo = shouldActivateQueueVideoMode(_isVideoViewerVisible.value, resource.hasVideo)
+        val videoRequested = song.karaokeTurn?.let { !it.audioOnly } ?: _isVideoViewerVisible.value
+        val hasVideo = shouldActivateQueueVideoMode(videoRequested, resource.hasVideo)
         onQueuePlaybackStarted(song, hasVideo, resource)
     }
 
@@ -231,6 +232,7 @@ internal class AndroidVideoModeController(
         }
         _isVideoModeActive.value = hasVideo
         videoModeSongId = song.id.takeIf { hasVideo }
+        if (song.karaokeTurn != null && hasVideo) setVideoViewerVisible(true)
     }
 
     fun toggleVideoMode() {
@@ -325,7 +327,7 @@ internal class AndroidVideoModeController(
                     var playbackSong = sourceSong
                     var positionMap: CounterpartPositionMap? = null
                     val originalAudio = originalAudioForVideo(sourceSong.id, videoModeSongId, videoModeOriginalAudioSong)
-                    if (wantVideo && !sourceSong.isVideoSong && !isPodcastEpisode) {
+                    if (sourceSong.karaokeTurn == null && wantVideo && !sourceSong.isVideoSong && !isPodcastEpisode) {
                         when (val result = musicVideoResolver.resolveMusicVideo(sourceSong)) {
                             is MusicVideoResult.Found -> {
                                 Timber.tag(MUSIC_VIDEO_TAG).d(
@@ -364,10 +366,10 @@ internal class AndroidVideoModeController(
                                 return@launch
                             }
                         }
-                    } else if (!wantVideo && originalAudio != null) {
+                    } else if (sourceSong.karaokeTurn == null && !wantVideo && originalAudio != null) {
                         playbackSong = originalAudio
                         positionMap = videoModePositionMap?.reversed()
-                    } else if (shouldResolveMusicTrackCounterpart(
+                    } else if (sourceSong.karaokeTurn == null && shouldResolveMusicTrackCounterpart(
                             sourceSong.isVideoSong,
                             wantVideo,
                             Settings.shared.musicVideoPlaybackEnabled,

@@ -161,7 +161,7 @@ internal suspend fun resolveAndroidAudioTrackSelection(
     resolveMusicTrack: suspend (SongItem) -> MusicTrackResult,
 ): AndroidAudioTrackSelection {
     val sourceSelection = AndroidAudioTrackSelection(sourceSong, positionMs.coerceAtLeast(0L), cachedAudio)
-    if (wantVideo || !allowCounterpartLookup || !sourceSong.canSwitchToAudioTrack ||
+    if (wantVideo || !allowCounterpartLookup || sourceSong.karaokeTurn != null || !sourceSong.canSwitchToAudioTrack ||
         (sourceIsDownloaded && cachedAudio?.videoId == sourceSong.id)
     ) {
         return sourceSelection

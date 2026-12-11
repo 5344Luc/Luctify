@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 
 package com.luctify.android.ui
 
@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -213,10 +214,8 @@ import com.luctify.android.ui.screens.HomeScreen
 import com.luctify.android.ui.screens.HomeSectionScreen
 import com.luctify.android.ui.screens.HomeTopBar
 import com.luctify.android.ui.screens.IntegrationsScreen
-import com.luctify.android.ui.screens.KaraokeBottomBar
-import com.luctify.android.ui.screens.KaraokeScreen
+import com.luctify.android.ui.screens.KaraokeMode
 import com.luctify.android.ui.screens.KaraokeTab
-import com.luctify.android.ui.screens.KaraokeTopBar
 import com.luctify.android.ui.screens.LibraryScreen
 import com.luctify.android.ui.screens.LocalAudioTrack
 import com.luctify.android.ui.screens.LocalFilesScreen
@@ -849,16 +848,17 @@ fun LuctifyApp(
             (useDesktopUi || currentRoute in topLevelRoutes || (currentRoute == Screen.Wrapped && !immersiveContent.value)) &&
                 !(currentRoute == Screen.Search && searchResultsVisible)
         val usesDirectionalNavigation = isAndroidTv || isAutomotive
+        var isKaraokeMode by rememberSaveable { mutableStateOf(false) }
         val navigationSuiteType = adaptiveLayout.navigationSuiteType
         val useNavigationRail = !navigationSuiteType.isNavigationBar
         // Hiding navigation must not move the retained lookahead tree between scaffolds.
         val useFloatingNavBar =
-            Settings.shared.floatingNavBar && !useDesktopUi && !usesDirectionalNavigation &&
+            !isKaraokeMode && Settings.shared.floatingNavBar && !useDesktopUi && !usesDirectionalNavigation &&
                 navigationSuiteType.isNavigationBar
         val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
         val shouldHideMiniPlayerForIme = adaptiveLayout.heightBreakpoint == AdaptiveHeightBreakpoint.COMPACT && isImeVisible
         val shouldShowMiniPlayer = hasMedia
-        val shouldRenderMiniPlayer = shouldShowMiniPlayer && !shouldHideMiniPlayerForIme
+        val shouldRenderMiniPlayer = shouldShowMiniPlayer && !shouldHideMiniPlayerForIme && !isKaraokeMode
 
         val fixedHeaderRoutes =
             remember {
@@ -878,7 +878,6 @@ fun LuctifyApp(
             !showFixedHeader && navigationState.topLevelRoute in topLevelScreens && currentRoute in topLevelScreens
 
         val profileDrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-        var isKaraokeMode by rememberSaveable { mutableStateOf(false) }
         var karaokeTab by rememberSaveable { mutableStateOf(KaraokeTab.SING) }
         var savedMusicModeSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
         var savedMusicModeIndex by remember { mutableStateOf(0) }
@@ -898,14 +897,6 @@ fun LuctifyApp(
                 savedMusicModeSongs = emptyList()
                 savedMusicModeIndex = 0
                 savedMusicModeTitle = null
-            }
-        }
-
-        DisposableEffect(isKaraokeMode) {
-            onDispose {
-                if (isKaraokeMode && savedMusicModeSongs.isNotEmpty()) {
-                    restoreMusicModeQueue()
-                }
             }
         }
 
@@ -945,7 +936,7 @@ fun LuctifyApp(
         // Reserve navigation space while system bars return from immersive playback.
         val navigationBarBottomPadding = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
         val density = LocalDensity.current
-        var navigationBarContentInset by remember(navigationSuiteType, useFloatingNavBar) { mutableStateOf(0.dp) }
+        var navigationBarContentInset by remember(navigationSuiteType, useFloatingNavBar, isKaraokeMode) { mutableStateOf(0.dp) }
         var floatingNavBarHeight by remember(navigationSuiteType, useFloatingNavBar) { mutableStateOf(0.dp) }
         val safeBottomPadding =
             maxOf(
@@ -1473,6 +1464,7 @@ fun LuctifyApp(
                                             savedMusicModeIndex = queueState.currentIndex.coerceIn(0, songs.lastIndex)
                                             savedMusicModeTitle = playerConnection.queueTitle.value
                                         }
+                                        karaokeTab = KaraokeTab.SING
                                         isKaraokeMode = true
                                     } else {
                                         isKaraokeMode = false
@@ -1521,48 +1513,43 @@ fun LuctifyApp(
                             LocalImmersiveContent provides immersiveContent,
                         ) {
                             if (isKaraokeMode) {
-                                val karaokeQueueState by playerConnection.queueState.collectAsStateWithLifecycle()
-                                val karaokeReservedCount =
-                                    if (karaokeQueueState.entries.isEmpty()) {
-                                        0
-                                    } else {
-                                        (karaokeQueueState.entries.size - (karaokeQueueState.currentIndex + 1)).coerceAtLeast(0)
-                                    }
-                                val karaokeProfileImageUrl =
-                                    if (authManager.isLoggedIn) {
-                                        authManager.accountThumbnail.takeIf { it.isNotBlank() }
-                                    } else {
-                                        Settings.shared.localProfileAvatarUri.takeIf { it.isNotBlank() }
-                                    }
-                                Scaffold(
-                                    containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface,
-                                    contentWindowInsets = WindowInsets(0),
-                                    topBar = {
-                                        KaraokeTopBar(
-                                            profileImageUrl = karaokeProfileImageUrl,
-                                            isPlaying = isPlaying,
-                                            onProfileClick = openProfileDrawer,
-                                        )
+                                KaraokeMode(
+                                    activeTab = karaokeTab,
+                                    onSelectTab = { karaokeTab = it },
+                                    width = adaptiveLayout.widthBreakpoint,
+                                    profileImageUrl =
+                                        if (authManager.isLoggedIn) {
+                                            authManager.accountThumbnail.takeIf { it.isNotBlank() }
+                                        } else {
+                                            Settings.shared.localProfileAvatarUri.takeIf { it.isNotBlank() }
+                                        },
+                                    defaultSingerName =
+                                        if (authManager.isLoggedIn) authManager.accountName else Settings.shared.localProfileName,
+                                    onExitKaraoke = {
+                                        isKaraokeMode = false
+                                        restoreMusicModeQueue()
                                     },
-                                    bottomBar = {
-                                        KaraokeBottomBar(
-                                            selectedTab = karaokeTab,
-                                            reservedCount = karaokeReservedCount,
-                                            onSelectTab = { karaokeTab = it },
-                                        )
+                                    roomManager = listenTogetherManager,
+                                    onOpenRoom = {
+                                        if (listenTogetherManager == null) {
+                                            listenTogetherManager = AndroidListenTogetherManager.initialize(context, playerConnection)
+                                        }
                                     },
-                                ) { innerPadding ->
-                                    KaraokeScreen(
-                                        activeTab = karaokeTab,
-                                        contentPadding =
-                                            PaddingValues(
-                                                top = innerPadding.calculateTopPadding() + 8.dp,
-                                                bottom =
-                                                    innerPadding.calculateBottomPadding() +
-                                                        if (shouldRenderMiniPlayer) miniPlayerHeight + 16.dp else 16.dp,
+                                    onOpenPlayer = {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        focusPlayPauseOnPlayerExpand = false
+                                        playerBottomSheetState.expandSoft()
+                                    },
+                                    darkTheme = darkTheme,
+                                    showDock = !shouldHideMiniPlayerForIme,
+                                    modifier =
+                                        Modifier.fillMaxSize()
+                                            .then(
+                                                if (isPlayerExpandedOrExpanding) Modifier.clearAndSetSemantics { }
+                                                else Modifier,
                                             ),
-                                    )
-                                }
+                                )
                             } else {
                             MetrolistNavigationScaffold(
                                 navigator = navigator,
@@ -2037,7 +2024,7 @@ fun LuctifyApp(
                                     .fillMaxSize()
                                     .drawWithContent {
                                         val bottomInset =
-                                            if (navigationConsumesSpace && playerBottomSheetState.progress <= 0f) {
+                                            if (!isKaraokeMode && navigationConsumesSpace && playerBottomSheetState.progress <= 0f) {
                                                 navigationBottomInset.toPx()
                                             } else {
                                                 0f
@@ -2060,7 +2047,7 @@ fun LuctifyApp(
                                             1f
                                         },
                                     ),
-                            collapsedHeaderHeight = miniPlayerHeight,
+                            collapsedHeaderHeight = if (isKaraokeMode) 0.dp else miniPlayerHeight,
                             background = {
                                 if (hasMedia && !playerBottomSheetState.isCollapsed) {
                                     Box(
@@ -2267,7 +2254,7 @@ fun LuctifyApp(
 
                     BottomSheetMenu(state = menuState)
 
-                    if (!immersiveContent.value && !isInPipMode && !isAndroidTv) {
+                    if (!isKaraokeMode && !immersiveContent.value && !isInPipMode && !isAndroidTv) {
                         Box(
                             modifier =
                                 Modifier

@@ -56,7 +56,16 @@ data class SongItem(
     val playbackProgressPercent: Int? = null,
     override val isUnavailable: Boolean = false,
     val downloadedAt: Long? = null,
+    val karaokeTurn: KaraokeTurn? = null,
 ) : YTItem()
+
+@Serializable
+data class KaraokeTurn(
+    val id: String,
+    val singerId: String,
+    val singerName: String,
+    val audioOnly: Boolean = false,
+)
 
 val SongItem.artworkExplicitness: Boolean?
     get() = if (isExplicit) true else explicitness

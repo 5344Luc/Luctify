@@ -4,6 +4,21 @@ All notable changes to **Luctify** are documented in this file.
 
 ---
 
+## [4.2.0] - 2026-12-11
+
+- **Version Code** `4020000`
+- **Upstream Baseline** Metrolist `14.0.1` · InnerTubeX `v0.14.0`
+
+### Karaoke Mode
+
+- **Host and join rooms.** Play videos on the host device while singers queue songs from their own phones. The room sheet shows the invite code, members, join requests, playback status, and queue. Minimize it to a flat strip of overlapping avatars.
+- **Save videos for offline playback.** Download individual videos or entire Songbook collections. Song rows show their download status, and collections show how many videos are saved. Failed transfers retry with a fresh stream, and warnings dismiss after 1.2 seconds.
+- **Customize singer profiles.** Use a photo or a cartoon avatar, and keep each singer’s favorites and collections under their own profile.
+- **Adjust Karaoke settings.** Set offline video quality and choose whether to open the full player automatically when a turn starts.
+- **Refined layout.** Song artwork drives Material You colors. The Karaoke mini player sits above the fixed bottom navigation.
+
+---
+
 ## [4.1.0] - 2026-12-10
 
 - **Version Code:** `4010000`

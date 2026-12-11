@@ -412,6 +412,13 @@ object LuctifyIconsOutlined {
         )
     }
 
+    val MenuBook: ImageVector by lazy {
+        materialSymbol(
+            name = "Outlined.MenuBook",
+            pathData = "M80-760q110-35 200-24t160 69v458q-75-54-171-61T80-284Zm80 56v324q104-19 200 28V-674q-95-45-200-30Zm720-56q-110-35-200-24t-160 69v458q75-54 171-61t189 34Zm-80 56v324q-104-19-200 28V-674q95-45 200-30ZM80-206q106-36 207-15t193 79q92-58 193-79t207 15v80q-106-36-207-10t-193 82q-92-56-193-82T80-126Z",
+        )
+    }
+
     val MoreVert: ImageVector by lazy {
         materialSymbol(
             name = "Outlined.MoreVert",

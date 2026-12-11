@@ -1382,7 +1382,7 @@ class ExoPlaybackPlayer(
         songs: List<SongItem>,
         playNext: Boolean,
     ) {
-        enqueueSongs(queue, songs, playNext, Settings.shared.preventDuplicateTracksInQueue)
+        enqueueSongs(queue, songs, playNext, Settings.shared.preventDuplicateTracksInQueue && songs.none { it.karaokeTurn != null })
         cancelNextIfQueueTargetChanged()
         prepareEnqueuedCurrent(queue) { song, resume -> request(song, resumePlayback = resume) }
     }
@@ -2399,7 +2399,7 @@ class ExoPlaybackPlayer(
         val nextEntryKey = queue.state.value.let { it.entries.getOrNull(it.currentIndex + 1)?.key }
         val promotionGeneration = requestCounter
         val song = playbackSong ?: queueSong
-        if (song.id != resource.videoId) return false
+        if (song.id != resource.videoId || song.karaokeTurn != queueSong.karaokeTurn) return false
         val incomingReporter = nextPlaybackReporter ?: return false
         val previous = exo
         val previousReporter = playbackReporter
