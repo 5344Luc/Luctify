@@ -65,6 +65,8 @@ data class KaraokeTurn(
     val singerId: String,
     val singerName: String,
     val audioOnly: Boolean = false,
+    val partnerId: String? = null,
+    val partnerName: String? = null,
 )
 
 val SongItem.artworkExplicitness: Boolean?

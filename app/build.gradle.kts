@@ -9,10 +9,12 @@ import com.android.build.api.instrumentation.InstrumentationScope
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
@@ -30,6 +32,21 @@ import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
+
+@CacheableTask
+abstract class BundleChangelogTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val changelog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun bundle() {
+        changelog.get().asFile.copyTo(outputDirectory.file("luctify-changelog.md").get().asFile, overwrite = true)
+    }
+}
 
 @CacheableTask
 abstract class GenerateAndroidStringsTask : DefaultTask() {
@@ -239,7 +256,7 @@ android {
         applicationId = "com.luctify.music"
         minSdk = 24
         targetSdk = 37
-        versionCode = 4020000
+        versionCode = 4030002
         versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -383,9 +400,16 @@ val generateAndroidStrings =
         outputDirectory.set(layout.buildDirectory.dir("generated/androidStrings/res"))
     }
 
+val bundleChangelog =
+    tasks.register<BundleChangelogTask>("bundleChangelog") {
+        changelog.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+        outputDirectory.set(layout.buildDirectory.dir("generated/changelog/assets"))
+    }
+
 androidComponents {
     onVariants { variant ->
         variant.sources.res?.addGeneratedSourceDirectory(generateAndroidStrings, GenerateAndroidStringsTask::outputDirectory)
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleChangelog, BundleChangelogTask::outputDirectory)
         variant.instrumentation.transformClassesWith(NavDisplayZIndexFallback::class.java, InstrumentationScope.ALL) {}
         variant.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS)
     }

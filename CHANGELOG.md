@@ -4,6 +4,20 @@ All notable changes to **Luctify** are documented in this file.
 
 ---
 
+## [4.3.2] - 2026-12-12
+
+- **Version Code** `4030002`
+- **Sing.** Pick up where you left off with Sing Again, browse personalized mixes, and filter recommendations by genre. The dashboard shows singer controls and the shared mini-player.
+- **Queue.** See who's singing now and who's up next. Reorder requests, assign singers, set turn reminders, and save or restore a queue through a collection.
+- **Search.** Browse karaoke genres, keep separate recent searches for each singer, and use live suggestions or voice input. Compare the top match with other versions and filter by Downloaded or Songbook.
+- **My Collections.** Create collections with custom cover art, pin and sort them, and switch between grid and list views. Sing or queue a whole collection, or move and copy songs between collections.
+- **Favorites.** Search and sort each singer's favorites, filter for offline songs or duets, download missing videos, and undo accidental removals.
+- **Downloaded.** Play saved videos offline, see real transfer progress and storage usage, retry failures, and remove video files while keeping Favorites and collection memberships. Download settings include Wi-Fi only and a mobile-data prompt.
+- **Music Mode.** Leaving Karaoke stops video playback and switches the player back to Audio. If you had music queued, the previous track returns paused at its saved position. If the music queue was empty, the mini-player stays hidden.
+- **Release notes.** The installed version's full notes are available offline in About, Updates, and the What's New sheet after an upgrade.
+
+---
+
 ## [4.2.0] - 2026-12-11
 
 - **Version Code** `4020000`

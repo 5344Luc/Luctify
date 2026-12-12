@@ -63,6 +63,18 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
     val songs = catalog.asStateFlow()
     private val pending = MutableStateFlow<Set<String>>(emptySet())
     val pendingIds = pending.asStateFlow()
+    private val transfers = MutableStateFlow<Map<String, KaraokeVideoTransfer>>(emptyMap())
+    val downloadTransfers = transfers.asStateFlow()
+    private val storage = MutableStateFlow(0L)
+    val storageBytes = storage.asStateFlow()
+    private val sizes = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val completedSizes = sizes.asStateFlow()
+
+    fun dismissFailures(ids: Set<String>) = synchronized(pending) {
+        transfers.value = transfers.value.filterNot { (id, transfer) -> id in ids && transfer.failure != null && id !in pending.value }
+    }
+
+    suspend fun validateCatalog() = withContext(Dispatchers.IO) { lock.withLock { refreshCatalog() } }
 
     init {
         scope.launch(Dispatchers.IO) { lock.withLock { refreshCatalog() } }
@@ -101,14 +113,19 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
         val accepted = synchronized(pending) {
             val newIds = batchIds - pending.value
             pending.value += newIds
+            transfers.value += requested.filter { it.id in newIds }.associate { it.id to KaraokeVideoTransfer(it) }
             newIds
         }
         scope.launch(Dispatchers.IO) {
+            val unfinished = accepted.toMutableSet()
             var saved = 0
             var failure = KaraokeVideoFailure.NO_VIDEO.takeIf { requested.size < total }
             try {
                 for (song in requested) {
-                    if (song.id !in accepted && song.id !in known) continue
+                    if (song.id !in accepted) {
+                        if (song.id in known && readVersion(song.id) != null) saved++
+                        continue
+                    }
                     val success = try {
                         lock.withLock {
                             if (readVersion(song.id) == null) {
@@ -139,14 +156,31 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
                     } catch (error: Exception) {
                         val reason = karaokeVideoFailure(error)
                         failure = failure ?: reason
+                        synchronized(pending) {
+                            transfers.value += song.id to KaraokeVideoTransfer(song, reason)
+                            pending.value -= song.id
+                            unfinished -= song.id
+                        }
                         Timber.w("Karaoke video download failed, reason=%s", reason.name)
                         false
                     }
-                    if (success) saved++
+                    if (success) {
+                        saved++
+                        synchronized(pending) {
+                            if (unfinished.remove(song.id)) {
+                                transfers.value -= song.id
+                                pending.value -= song.id
+                            }
+                        }
+                    }
                 }
                 withContext(Dispatchers.Main) { onComplete(saved, total, failure) }
             } finally {
-                synchronized(pending) { pending.value -= accepted }
+                synchronized(pending) {
+                    // Clear only unfinished entries. A failed transfer remains available for retry.
+                    pending.value -= unfinished
+                    transfers.value -= unfinished.filter { transfers.value[it]?.failure == null }.toSet()
+                }
             }
         }
     }
@@ -176,6 +210,16 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
         val audioFile = File(staging, AUDIO)
         val videoFile = File(staging, VIDEO)
         val manifest = File(staging, MANIFEST)
+        var lastUpdate = 0L
+        fun progress(bytes: Long, total: Long?) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (bytes != 0L && bytes != total && now - lastUpdate < 200L) return
+            lastUpdate = now
+            synchronized(pending) {
+                val transfer = transfers.value[song.id] ?: return
+                transfers.value += song.id to transfer.copy(bytesWritten = bytes, totalBytes = total)
+            }
+        }
         try {
             val (audioBytes, videoBytes) = try {
                 val expectedAudio = positiveLength(resource.sabrBootstrap?.contentLengthBytes, resource.contentLengthBytes)
@@ -183,12 +227,20 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
                 if (!sabr && expectedAudio != null && (combined || expectedVideo != null) &&
                     resource.karaokeDownloadSizes(song.id) == null
                 ) throw VideoDownloadFailure(KaraokeVideoFailure.TOO_LARGE)
-                val audio = if (sabr) copySabr(resource, audioFile, false, expectedAudio, KARAOKE_MAX_BYTES)
-                    else copyDirect(resource, resource.url, audioFile, false, expectedAudio, KARAOKE_MAX_BYTES, useFullResponse)
-                val video = if (combined) null else if (sabr) {
-                    copySabr(resource, videoFile, true, expectedVideo, KARAOKE_MAX_BYTES - audio)
-                } else {
-                    copyDirect(resource, requireNotNull(videoUrl), videoFile, true, expectedVideo, KARAOKE_MAX_BYTES - audio, useFullResponse)
+                progress(0, if (combined) expectedAudio else combinedTransferSize(expectedAudio, expectedVideo))
+                val reportAudio: (Long, Long?) -> Unit = { bytes, length ->
+                    progress(bytes, if (combined) length else combinedTransferSize(length, expectedVideo))
+                }
+                val audio = if (sabr) copySabr(resource, audioFile, false, expectedAudio, KARAOKE_MAX_BYTES, reportAudio)
+                    else copyDirect(resource, resource.url, audioFile, false, expectedAudio, KARAOKE_MAX_BYTES, useFullResponse, reportAudio)
+                val reportVideo: (Long, Long?) -> Unit = { bytes, length ->
+                    progress(audio + bytes, combinedTransferSize(audio, length))
+                }
+                val video = when {
+                    combined -> null
+                    sabr -> copySabr(resource, videoFile, true, expectedVideo, KARAOKE_MAX_BYTES - audio, reportVideo)
+                    else -> copyDirect(resource, requireNotNull(videoUrl), videoFile, true, expectedVideo,
+                        KARAOKE_MAX_BYTES - audio, useFullResponse, reportVideo)
                 }
                 audio to video
             } catch (error: VideoDownloadFailure) {
@@ -240,6 +292,7 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private suspend fun copyDirect(
         resource: PlaybackResource, url: String, target: File, video: Boolean, expected: Long?, limit: Long, useFullResponse: Boolean,
+        progress: (Long, Long?) -> Unit,
     ): Long {
         if (useFullResponse && !resource.requireBoundedRange) {
             val media = DefaultHttpDataSource.Factory().setDefaultRequestProperties(resource.headers).createDataSource()
@@ -248,7 +301,7 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
                 if (media.responseCode != 200) throw VideoDownloadFailure(KaraokeVideoFailure.INCOMPLETE)
                 val length = expected ?: karaokeProbeLength(media.responseCode, media.responseHeaders)
                     ?: throw VideoDownloadFailure(KaraokeVideoFailure.UNKNOWN_SIZE)
-                return copyTrack(target, length, limit) { buffer, count -> media.read(buffer, 0, count) }
+                return copyTrack(target, length, limit, progress) { buffer, count -> media.read(buffer, 0, count) }
             } finally {
                 media.close()
             }
@@ -259,11 +312,14 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
             requestHeaders = resource.headers,
             mediaSize = length,
             chunkSize = directMediaChunkSize(resource, video),
-        ).use { input -> copyTrack(target, length, limit) { buffer, count -> input.read(buffer, 0, count) } }
+        ).use { input -> copyTrack(target, length, limit, progress) { buffer, count -> input.read(buffer, 0, count) } }
     }
 
     @OptIn(ExperimentalSabrApi::class)
-    private suspend fun copySabr(resource: PlaybackResource, target: File, video: Boolean, expected: Long?, limit: Long): Long {
+    private suspend fun copySabr(
+        resource: PlaybackResource, target: File, video: Boolean, expected: Long?, limit: Long,
+        progress: (Long, Long?) -> Unit,
+    ): Long {
         val duration = (resource.sabrBootstrap?.durationMs ?: resource.durationSeconds?.times(1000))?.takeIf { it > 0 }
         if (expected == null && duration == null) throw VideoDownloadFailure(KaraokeVideoFailure.UNKNOWN_SIZE)
         if (limit <= 0 || (expected != null && expected > limit)) throw VideoDownloadFailure(KaraokeVideoFailure.TOO_LARGE)
@@ -286,10 +342,12 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
                 }
             },
         )
-        return stream.use { input -> copyTrack(target, expected, limit) { buffer, count -> input.read(buffer, 0, count) } }
+        return stream.use { input -> copyTrack(target, expected, limit, progress) { buffer, count -> input.read(buffer, 0, count) } }
     }
 
-    private suspend fun copyTrack(target: File, expected: Long?, limit: Long, read: (ByteArray, Int) -> Int): Long {
+    private suspend fun copyTrack(
+        target: File, expected: Long?, limit: Long, progress: (Long, Long?) -> Unit, read: (ByteArray, Int) -> Int,
+    ): Long {
         if (limit <= 0 || (expected != null && expected > limit)) throw VideoDownloadFailure(KaraokeVideoFailure.TOO_LARGE)
         val buffer = ByteArray(64 * 1024)
         var bytes = 0L
@@ -301,6 +359,7 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
                 bytes += count
                 if (bytes > limit) throw VideoDownloadFailure(KaraokeVideoFailure.TOO_LARGE)
                 output.write(buffer, 0, count)
+                progress(bytes, expected)
             }
         }
         if (bytes == 0L || (expected != null && bytes != expected)) throw VideoDownloadFailure(KaraokeVideoFailure.INCOMPLETE)
@@ -319,8 +378,29 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
     }
 
     private fun refreshCatalog() {
-        catalog.value = root.listFiles().orEmpty().mapNotNull { readVersion(it.name)?.song }
-            .sortedBy { it.title.lowercase() }
+        val versions = root.listFiles().orEmpty().sortedByDescending { File(it, MANIFEST).lastModified() }
+            .mapNotNull { readVersion(it.name) }
+        val fileSizes = versions.associate { it.song.id to (it.audioBytes + (it.videoBytes ?: 0L)) }
+        sizes.value = fileSizes
+        storage.value = fileSizes.values.sum()
+        catalog.value = versions.map { it.song }
+    }
+
+    suspend fun remove(ids: Set<String>, inUse: (String) -> Boolean = { false }): Set<String> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val removed = ids.filterTo(mutableSetOf()) { id ->
+                if (!validId.matches(id) || id in pending.value || inUse(id) || readVersion(id) == null) return@filterTo false
+                val folder = File(root, id)
+                // Remove the manifest first so a partial filesystem failure cannot advertise offline playback.
+                if (!File(folder, MANIFEST).delete()) return@filterTo false
+                File(folder, AUDIO).delete()
+                File(folder, VIDEO).delete()
+                folder.delete()
+                true
+            }
+            refreshCatalog()
+            removed
+        }
     }
 
     private fun readVersion(id: String): KaraokeVideoVersion? {
@@ -351,6 +431,18 @@ internal class KaraokeVideoDownloads(context: Context, private val scope: Corout
         const val MANIFEST = "version.json"
     }
 }
+
+internal data class KaraokeVideoTransfer(
+    val song: SongItem,
+    val failure: KaraokeVideoFailure? = null,
+    val bytesWritten: Long = 0,
+    val totalBytes: Long? = null,
+) {
+    val progress: Float? get() = totalBytes?.takeIf { it > 0 }?.let { (bytesWritten.toDouble() / it).coerceIn(0.0, 1.0).toFloat() }
+}
+
+private fun combinedTransferSize(audio: Long?, video: Long?): Long? =
+    if (audio != null && video != null && audio <= Long.MAX_VALUE - video) audio + video else null
 
 private const val KARAOKE_MAX_BYTES = 512L * 1024 * 1024
 

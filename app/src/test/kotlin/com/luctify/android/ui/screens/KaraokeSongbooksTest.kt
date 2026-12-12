@@ -1,5 +1,6 @@
 package com.luctify.android.ui.screens
 
+import com.luctify.shared.model.ArtistTiny
 import com.luctify.shared.model.KaraokeTurn
 import com.luctify.shared.model.SongItem
 import com.luctify.shared.playback.MusicQueue
@@ -45,6 +46,35 @@ class KaraokeSongbooksTest {
         val reopened = loadKaraokeSongbooks(old, "", "Other")
         assertEquals("old", reopened.activeSinger.id)
         assertEquals(KaraokePreferences(), reopened.preferences)
+        assertEquals("For you", reopened.activeSinger.discoveryCategory)
+        assertEquals(emptyList<String>(), reopened.activeSinger.mixOrder)
+        assertEquals(emptySet<String>(), reopened.activeSinger.hiddenMixes)
+    }
+
+    @Test
+    fun discoveryCategoryAndMixPreferencesBelongToEachSinger() {
+        val ana = KaraokeSinger("ana", "Ana", discoveryCategory = "Bisaya", mixOrder = listOf("genre:Bisaya", "genre:OPM"),
+            hiddenMixes = setOf("genre:OPM"))
+        val ben = KaraokeSinger("ben", "Ben", discoveryCategory = "Duets")
+        val books = KaraokeSongbooks(listOf(ana, ben), ben.id)
+
+        val reopened = loadKaraokeSongbooks(karaokeSongbookJson.encodeToString(books), "", "")
+        assertEquals(ben, reopened.activeSinger)
+        assertEquals(ana, reopened.copy(activeSingerId = ana.id).activeSinger)
+    }
+
+    @Test
+    fun presentationCleansKnownCreditsWithoutChangingSourceMetadata() {
+        val song = SongItem("video1", "Lady Gaga - Always Remember Us This Way (Karaoke Version) Sing King", null,
+            listOf(ArtistTiny(null, "Sing King")), null, canonicalArtists = listOf(ArtistTiny(null, "Lady Gaga")))
+        val boulevard = SongItem("video2", "Boulevard - Dan Byrd (Karaoke Version) songs lyrics", null,
+            listOf(ArtistTiny(null, "Dan Byrd")), null)
+
+        assertEquals(KaraokeDisplay("Always Remember Us This Way", "Lady Gaga"), karaokeDisplay(song))
+        assertEquals(KaraokeDisplay("Boulevard", "Dan Byrd"), karaokeDisplay(boulevard))
+        assertEquals("Sing King", song.artists.single().name)
+        assertEquals(KaraokeDisplay("Boulevard (Live at Wembley)", "Dan Byrd"),
+            karaokeDisplay(boulevard.copy(title = "Boulevard (Karaoke Version) (Live at Wembley)")))
     }
 
     @Test

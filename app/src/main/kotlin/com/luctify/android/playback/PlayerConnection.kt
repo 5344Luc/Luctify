@@ -14,6 +14,7 @@ import com.luctify.android.deviceconnect.AndroidDeviceConnect
 import com.luctify.android.deviceconnect.toDeviceConnectRepeatMode
 import com.luctify.android.listentogether.AndroidListenTogetherManager
 import com.luctify.android.models.decodePersistPlayerState
+import com.luctify.android.models.PersistPlayerState
 import com.luctify.shared.api.PlaylistPage
 import com.luctify.shared.cast.CastDevice
 import com.luctify.shared.cast.CastState
@@ -1620,6 +1621,48 @@ class PlayerConnection(
     override fun setVideoMode(wantVideo: Boolean) {
         if (deferUntilConnected { setVideoMode(wantVideo) }) return
         musicService?.setVideoMode(wantVideo)
+    }
+
+    private var musicModePlayback: PersistPlayerState? = null
+
+    internal fun captureMusicModePlayback() {
+        val service = musicService
+        val queue = _queueSnapshot.value
+        musicModePlayback = if (service != null) {
+            service.captureMusicModePlayback()
+        } else if (queue.displayedItems.isNotEmpty()) {
+            PersistPlayerState(
+                playWhenReady = false,
+                repeatMode = repeatMode.value,
+                shuffleModeEnabled = queue.isShuffled,
+                volume = _volume.value,
+                currentPosition = currentPosition.value,
+                currentMediaItemIndex = queue.currentIndex,
+                playbackState = Player.STATE_IDLE,
+                queueTitle = queueTitle.value,
+                queueSnapshot = queue,
+            )
+        } else {
+            null
+        }
+    }
+
+    internal fun exitKaraokePlayback() {
+        val savedMusic = musicModePlayback
+        musicModePlayback = null
+        if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
+        cancelPlaylistRequest()
+        Settings.shared.videoViewerVisible = false
+        _isVideoViewerVisible.value = false
+        _isVideoModeActive.value = false
+        _isVideoModeResolving.value = false
+
+        if (musicService == null && !bindingRequested && savedMusic == null) {
+            stop()
+            return
+        }
+        if (deferUntilConnected { musicService?.restoreMusicModePlayback(savedMusic) }) return
+        musicService?.restoreMusicModePlayback(savedMusic)
     }
 
     fun stop() {

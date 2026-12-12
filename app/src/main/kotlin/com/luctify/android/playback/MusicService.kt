@@ -2945,7 +2945,7 @@ class MusicService :
     }
 
     private fun buildPersistPlayerState(): PersistPlayerState? =
-        if (playbackPersistenceLifecycle.restoring) null else queueCoordinator.buildPersistPlayerState()
+        if (playbackPersistenceLifecycle.restoring || !Settings.shared.persistentQueue) null else queueCoordinator.captureQueueState()
 
     private fun savePlaybackState() {
         if (!playbackPersistenceLifecycle.restoring) queueCoordinator.saveShuffleMode()
@@ -3193,6 +3193,32 @@ class MusicService :
     fun toggleVideoMode() = videoMode.toggleVideoMode()
 
     fun setVideoMode(wantVideo: Boolean) = videoMode.setVideoMode(wantVideo)
+
+    internal fun captureMusicModePlayback(): PersistPlayerState? = queueCoordinator.captureQueueState()
+
+    internal fun restoreMusicModePlayback(savedMusic: PersistPlayerState?) {
+        videoMode.clearVideoMode(resetViewerPreference = true)
+        if (castManager.state.value.isConnected) stopCastPlayback()
+        player.stop()
+        resetQueueSession()
+        player.setQueue(emptyList())
+
+        // Drop the karaoke checkpoint even if the music queue is empty or can no longer be restored.
+        clearPersistedPlaybackState()
+        if (savedMusic == null) return
+        val blocked = BlockedContent.snapshot()
+        val (state, queue) = savedMusic.restoredPlaybackState(rememberShuffleAndRepeat = true) {
+            it.karaokeTurn != null || blocked.isBlocked(it)
+        }
+        if (queue.displayedItems.isEmpty()) return
+        queueCoordinator.restorePersistedQueue(
+            state.copy(queueSessionId = null),
+            queue,
+            queueCoordinator.queueSessionId,
+            restoreModes = true,
+        )
+        savePlaybackState()
+    }
 
     fun changeMusicVideoResolution(quality: MusicVideoQuality) = videoMode.changeMusicVideoResolution(quality)
 

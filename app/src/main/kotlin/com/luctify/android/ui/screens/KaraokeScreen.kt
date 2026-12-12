@@ -2,7 +2,15 @@
 
 package com.luctify.android.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -10,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,21 +28,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,28 +58,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.ContextCompat
+import com.luctify.android.R
 import com.luctify.android.playback.KaraokeVideoDownloads
 import com.luctify.android.playback.LocalPlayerConnection
 import com.luctify.android.playback.PlayerConnection
+import com.luctify.android.ui.component.AdaptiveModalBottomSheet
 import com.luctify.shared.listentogether.ListenTogetherManager
 import com.luctify.shared.listentogether.ListenTogetherRoomRole
+import com.luctify.shared.listentogether.network.TrackInfo
 import com.luctify.shared.listentogether.toSongItem
 import com.luctify.shared.model.KaraokeTurn
 import com.luctify.shared.model.SearchFilter
@@ -89,7 +97,8 @@ import com.luctify.shared.state.GlobalYouTubeRepository
 import com.luctify.shared.ui.icons.LuctifyIcons
 import com.luctify.shared.ui.icons.SongStatusIcons
 import com.luctify.shared.ui.navigation.AdaptiveWidthBreakpoint
-import com.luctify.shared.youtube.playback.PlaybackNetworkStateStore
+import com.luctify.shared.ui.haptics.HapticEvent
+import com.luctify.shared.ui.haptics.rememberMetrolistHaptics
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -104,18 +113,9 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 enum class KaraokeTab { SING, SEARCH, QUEUE, SONGBOOK }
 
-private val karaokeCategories =
-    linkedMapOf(
-        "OPM" to "OPM karaoke minus one lyrics",
-        "Bisaya" to "Bisaya Cebuano karaoke lyrics",
-        "Ballads" to "ballad karaoke version lyrics",
-        "Duets" to "duet karaoke version lyrics",
-        "90s/Classics" to "90s classic hits karaoke version lyrics",
-        "Trending" to "popular songs karaoke version lyrics",
-    )
+internal val karaokeTitle = Regex("""\b(karaoke|videoke|minus[ -]+one|sing[ -]+along)\b""", RegexOption.IGNORE_CASE)
 
-private val karaokeTitle = Regex("""\b(karaoke|videoke|minus[ -]+one|sing[ -]+along)\b""", RegexOption.IGNORE_CASE)
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun KaraokeMode(
     activeTab: KaraokeTab,
@@ -148,31 +148,53 @@ internal fun KaraokeMode(
     val roomRole = roomManager?.role?.collectAsStateWithLifecycle()?.value
     val room = roomManager?.roomState?.collectAsStateWithLifecycle()?.value
     val roomUserId = roomManager?.userId?.collectAsStateWithLifecycle()?.value
-    val guest = roomRole == ListenTogetherRoomRole.GUEST && room != null
+    val guest = roomRole == ListenTogetherRoomRole.GUEST
     var showRoom by rememberSaveable { mutableStateOf(false) }
     val connection = LocalPlayerConnection.current
     val queue = connection?.queueState?.collectAsStateWithLifecycle()?.value ?: MusicQueueState()
     val playing = connection?.isPlaying?.collectAsStateWithLifecycle()?.value == true
+    val connected = connection?.isConnected?.collectAsStateWithLifecycle()?.value == true
     val currentSong = connection?.currentSong?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(activeTab, guest, currentSong?.id, connected) {
+        if ((activeTab == KaraokeTab.QUEUE || activeTab == KaraokeTab.SONGBOOK) && !guest && currentSong != null && !connected) {
+            // The cold-start player preview has a song and position, but only the service publishes queue entry keys.
+            connection?.ensureConnected()
+        }
+    }
     val currentTurn = queue.entries.getOrNull(queue.currentIndex)?.song?.karaokeTurn
     var startedTurnId by rememberSaveable { mutableStateOf<String?>(null) }
     val currentTurnPlaying = playing && currentTurn != null && currentTurn.id == currentSong?.karaokeTurn?.id
+    LaunchedEffect(currentTurn?.id, currentSong?.karaokeTurn?.id) {
+        if (startedTurnId == null && currentTurn != null && currentTurn.id == currentSong?.karaokeTurn?.id &&
+            !currentTurnPlaying && (connection?.currentPosition?.value ?: 0) > 0
+        ) startedTurnId = currentTurn.id
+    }
     LaunchedEffect(currentTurn, currentTurnPlaying) {
         val playedSong = currentSong ?: return@LaunchedEffect
         if (currentTurnPlaying && currentTurn != null && currentTurn.id != startedTurnId) {
             startedTurnId = currentTurn.id
-            updateBooks(books.updateSinger(currentTurn.singerId) {
-                it.copy(history = (listOf(playedSong.asSongbookVersion()) + it.history.filterNot { song -> song.id == playedSong.id }).take(50))
-            })
+            val performers = currentTurn.singerIds()
+            updateBooks(books.copy(singers = books.singers.map { profile ->
+                if (profile.id in performers) {
+                    profile.copy(history = (listOf(playedSong.asSongbookVersion()) +
+                        profile.history.filterNot { it.id == playedSong.id }).take(50))
+                } else profile
+            }))
         }
     }
-    val upcoming = if (guest && room != null) {
-        room.queue.mapIndexed { index, track ->
-            val song = track.toSongItem()
-            val name = room.users.firstOrNull { it.userId == track.suggestedBy }?.username ?: track.suggestedBy
-            MusicQueueEntry(index.toLong(), if (name.isNullOrBlank()) song else {
-                song.copy(karaokeTurn = KaraokeTurn("room-preview:$index", track.suggestedBy ?: name, name))
-            })
+    fun TrackInfo.asGuestSong(occurrence: Int): SongItem {
+        val owner = suggestedBy?.takeIf(String::isNotBlank) ?: return toSongItem()
+        val name = room?.users?.firstOrNull { it.userId == owner }?.username ?: owner
+        return toSongItem().copy(karaokeTurn = KaraokeTurn("room:${room?.roomCode}:$id:$owner:$occurrence", owner, name))
+    }
+    val upcoming = if (guest) {
+        val occurrences = mutableMapOf<Pair<String, String?>, Int>()
+        room?.queue.orEmpty().map { track ->
+            val identity = track.id to track.suggestedBy
+            val occurrence = occurrences.getOrDefault(identity, 0)
+            occurrences[identity] = occurrence + 1
+            val key = UUID.nameUUIDFromBytes("${room?.roomCode}|${track.id}|${track.suggestedBy}|$occurrence".toByteArray())
+            MusicQueueEntry(key.mostSignificantBits, track.asGuestSong(occurrence))
         }
     } else {
         queue.karaokeUpcoming(if (currentTurnPlaying) currentTurn?.id else startedTurnId)
@@ -182,10 +204,20 @@ internal fun KaraokeMode(
     val videoDownloads: KaraokeVideoDownloads = koinInject()
     val downloaded by videoDownloads.songs.collectAsStateWithLifecycle()
     val downloading by videoDownloads.pendingIds.collectAsStateWithLifecycle()
+    val transfers by videoDownloads.downloadTransfers.collectAsStateWithLifecycle()
+    val storageBytes by videoDownloads.storageBytes.collectAsStateWithLifecycle()
+    val downloadSizes by videoDownloads.completedSizes.collectAsStateWithLifecycle()
     val videoIds = downloaded.mapTo(mutableSetOf(), SongItem::id)
     var selectedShelf by rememberSaveable(singer.id) { mutableStateOf<String?>(null) }
     var showKaraokeSettings by rememberSaveable { mutableStateOf(false) }
-    var category by rememberSaveable { mutableStateOf(karaokeCategories.keys.first()) }
+    var showDownloadSettings by rememberSaveable { mutableStateOf(false) }
+    var mobileDownloadSongs by remember { mutableStateOf<List<SongItem>?>(null) }
+    LaunchedEffect(activeTab, selectedShelf) {
+        if (activeTab == KaraokeTab.SONGBOOK && selectedShelf == SONGBOOK_DOWNLOADED) videoDownloads.validateCatalog()
+    }
+    var showUpcoming by rememberSaveable { mutableStateOf(false) }
+    val pendingReservations = remember { mutableStateMapOf<Pair<String, String>, Unit>() }
+    val haptics = rememberMetrolistHaptics()
     var pendingPlayerTurn by remember { mutableStateOf<String?>(null) }
     val playbackError = connection?.loadError?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(currentSong?.karaokeTurn?.id, playing, pendingPlayerTurn, playbackError) {
@@ -205,18 +237,57 @@ internal fun KaraokeMode(
     val collectionListState = rememberLazyListState()
     var nameDialog by remember { mutableStateOf<KaraokeNameDialog?>(null) }
     var collectionSong by remember { mutableStateOf<SongItem?>(null) }
-    var deleteCollection by remember { mutableStateOf<KaraokeCollection?>(null) }
+    var bookQueueRequest by remember { mutableStateOf<List<SongItem>?>(null) }
+    var bookPlayRequest by remember { mutableStateOf<List<SongItem>?>(null) }
+    var bookQuickActions by rememberSaveable { mutableStateOf(false) }
+    val queueListState = rememberLazyListState()
+    var queuePanel by rememberSaveable { mutableStateOf<KaraokeQueuePanel?>(null) }
+    var queueEntryKey by rememberSaveable { mutableStateOf<Long?>(null) }
+    var queueFocus by rememberSaveable { mutableStateOf<Long?>(null) }
+    var queueSearchSingerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var duplicateRequest by remember { mutableStateOf<KaraokeQueueRequest?>(null) }
+    var searchSongActions by remember(singer.id) { mutableStateOf<SongItem?>(null) }
+    var searchRemoveDownload by remember { mutableStateOf<String?>(null) }
+    val searchState = rememberSaveableStateHolder()
+    var queueConfirmation by remember { mutableStateOf<KaraokeQueueConfirmation?>(null) }
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(activeTab) {
+        if (activeTab != KaraokeTab.SEARCH) queueSearchSingerId = null
+    }
     val compact = width == AdaptiveWidthBreakpoint.COMPACT
     val expanded = width >= AdaptiveWidthBreakpoint.EXPANDED
-    BackHandler(activeTab == KaraokeTab.SONGBOOK && selectedShelf != null && !expanded) { selectedShelf = null }
+    BackHandler(activeTab == KaraokeTab.SONGBOOK && selectedShelf != null) { selectedShelf = null }
 
-    fun turn(song: SongItem) = song.asSongbookVersion().copy(
-        karaokeTurn = KaraokeTurn(UUID.randomUUID().toString(), singer.id, singer.name),
+    fun turn(song: SongItem, performer: KaraokeSinger = singer) = song.asSongbookVersion().copy(
+        karaokeTurn = KaraokeTurn(UUID.randomUUID().toString(), performer.id, performer.name),
     )
 
-    fun downloadSongs(songs: List<SongItem>) {
+    fun removeDownloadedSongs(ids: Set<String>) {
+        scope.launch {
+            val protected = connection?.currentSong?.value?.id
+            val removed = videoDownloads.remove(ids - setOfNotNull(protected)) { it == connection?.currentSong?.value?.id }
+            val message = when {
+                protected in ids && removed.isEmpty() -> "This download is in use. Play a different song before removing it."
+                protected in ids -> "Removed ${queueSongCount(removed.size)}. The current song was kept."
+                else -> "Removed downloaded media for ${queueSongCount(removed.size)}."
+            }
+            snackbar.showSnackbar(message)
+        }
+    }
+
+    fun downloadSongs(songs: List<SongItem>, mobileConfirmed: Boolean = false) {
         val wanted = songs.filter { !it.isUnavailable && !it.isLive && it.id !in downloading && it.id !in videoIds }
         if (wanted.isEmpty()) return
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val network = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+        if (books.preferences.wifiOnlyDownloads && network?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) {
+            scope.launch { snackbar.showSnackbar("Connect to Wi-Fi to download karaoke videos.") }
+            return
+        }
+        if (books.preferences.askBeforeMobileDownloads && !mobileConfirmed && network?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) {
+            mobileDownloadSongs = wanted
+            return
+        }
         videoDownloads.download(wanted, books.preferences.videoQuality.maxHeight) { saved, total, failure ->
             scope.launch {
                 val message = when {
@@ -237,15 +308,37 @@ internal fun KaraokeMode(
         }
     }
 
-    fun singNow(song: SongItem) {
-        if (guest || connection == null || song.isUnavailable) return
+    fun toggleFavorite(song: SongItem) {
+        val singerId = singer.id
+        val oldIndex = books.activeSinger.favorites.indexOfFirst { it.id == song.id }
+        updateBooks(books.updateSinger(singerId) { it.copy(favorites = it.favorites.toggleSong(song)) })
+        if (oldIndex < 0) {
+            val connectivity = context.getSystemService(ConnectivityManager::class.java)
+            val network = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
+            if (singer.autoDownloadFavorites && network?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true) {
+                downloadSongs(listOf(song))
+            }
+        } else scope.launch {
+            if (snackbar.showSnackbar("Removed from Favorites", actionLabel = "Undo", duration = SnackbarDuration.Short) ==
+                SnackbarResult.ActionPerformed
+            ) updateBooks(books.updateSinger(singerId) { owner ->
+                if (owner.favorites.any { it.id == song.id }) owner else owner.copy(
+                    favorites = owner.favorites.toMutableList().apply { add(oldIndex.coerceAtMost(size), song.asSongbookVersion()) },
+                )
+            })
+        }
+    }
+
+    fun singSongs(songs: List<SongItem>) {
+        if (guest || connection == null) return
+        val selected = songs.filterNot(SongItem::isUnavailable).map { turn(it) }
+        if (selected.isEmpty()) return
         val remaining = connection.queueState.value.karaokeUpcoming(startedTurnId).mapNotNull {
             it.song.takeIf { queued -> queued.karaokeTurn != null }
         }
-        val selected = turn(song)
-        pendingPlayerTurn = selected.karaokeTurn?.id
+        pendingPlayerTurn = selected.first().karaokeTurn?.id
         connection.playQueue(
-            songs = listOf(selected) + remaining,
+            songs = selected + remaining,
             queueTitle = "Karaoke",
             finite = true,
             shuffleModeEnabled = false,
@@ -254,15 +347,152 @@ internal fun KaraokeMode(
         )
     }
 
-    fun reserve(song: SongItem) {
+    fun singNow(song: SongItem) = singSongs(listOf(song))
+
+    fun saveBookCollection(collection: KaraokeCollection) {
+        val owner = books.activeSinger
+        val before = owner.collections.firstOrNull { it.id == collection.id }
+        updateBooks(books.updateSinger(owner.id) { profile ->
+            profile.copy(collections = if (before == null) profile.collections + collection
+                else profile.collections.map { if (it.id == collection.id) collection else it })
+        })
+        val oldIds = before?.songs.orEmpty().mapTo(mutableSetOf(), SongItem::id)
+        if (collection.autoDownload) {
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+            val network = manager?.getNetworkCapabilities(manager.activeNetwork)
+            if (network?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true &&
+                network.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            ) downloadSongs(collection.songs.filterNot { it.id in oldIds })
+        }
+    }
+
+    fun addBookSongs(collection: KaraokeCollection, songs: List<SongItem>) {
+        val live = books.activeSinger.collections.firstOrNull { it.id == collection.id } ?: return
+        val updated = live.withAddedSongs(songs, System.currentTimeMillis())
+        val count = updated.songs.size - live.songs.size
+        if (count == 0) return
+        saveBookCollection(updated)
+        scope.launch { snackbar.showSnackbar("Added ${queueSongCount(count)} to ${updated.name}.") }
+    }
+
+    fun deleteBookCollections(ids: Set<String>) {
+        val owner = books.activeSinger
+        val removed = owner.collections.withIndex().filter { it.value.id in ids }
+        if (removed.isEmpty()) return
+        updateBooks(books.updateSinger(owner.id) { profile -> profile.copy(collections = profile.collections.filterNot { it.id in ids }) })
+        scope.launch {
+            val result = snackbar.showSnackbar(
+                if (removed.size == 1) "Deleted ${removed.single().value.name}." else "Deleted ${removed.size} collections.",
+                actionLabel = "Undo", duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) updateBooks(books.updateSinger(owner.id) { profile ->
+                val restored = profile.collections.toMutableList()
+                removed.forEach { (index, collection) ->
+                    if (restored.none { it.id == collection.id }) restored.add(index.coerceAtMost(restored.size), collection)
+                }
+                profile.copy(collections = restored)
+            })
+        }
+    }
+
+    fun removeBookSongs(collection: KaraokeCollection, ids: Set<String>) {
+        val owner = books.activeSinger
+        val live = owner.collections.firstOrNull { it.id == collection.id } ?: return
+        val removed = live.songs.withIndex().filter { it.value.id in ids }
+        if (removed.isEmpty()) return
+        saveBookCollection(live.copy(songs = live.songs.filterNot { it.id in ids }, updatedAt = System.currentTimeMillis()))
+        scope.launch {
+            if (snackbar.showSnackbar("Removed ${queueSongCount(removed.size)} from ${live.name}.",
+                    actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+            ) updateBooks(books.updateSinger(owner.id) { profile ->
+                profile.copy(collections = profile.collections.map { current ->
+                    if (current.id != live.id) current else {
+                        val restored = current.songs.toMutableList()
+                        removed.forEach { (index, song) ->
+                            if (restored.none { it.id == song.id }) restored.add(index.coerceAtMost(restored.size), song)
+                        }
+                        current.copy(songs = restored, updatedAt = System.currentTimeMillis())
+                    }
+                })
+            })
+        }
+    }
+
+    fun queueBookSongs(requested: List<SongItem>, skipDuplicates: Boolean) {
+        val existing = if (guest) room?.queue.orEmpty().mapTo(mutableSetOf()) { it.id }
+            else connection?.queueState?.value?.karaokeUpcoming(startedTurnId).orEmpty().mapTo(mutableSetOf()) { it.song.id }
+        val songs = requested.newQueueVersions(existing, skipDuplicates)
+        if (songs.isEmpty()) {
+            scope.launch { snackbar.showSnackbar("No songs added · ${requested.size} skipped.") }
+            return
+        }
+        if (guest) {
+            songs.distinctBy(SongItem::id).forEach { roomManager?.suggestTrack(it) }
+            scope.launch { snackbar.showSnackbar("Sent ${queueSongCount(songs.distinctBy(SongItem::id).size)} to the host for review.") }
+        } else if (connection != null) {
+            val reserved = songs.map { turn(it) }
+            val ids = reserved.mapTo(mutableSetOf()) { it.karaokeTurn?.id }
+            fun countAccepted(state: MusicQueueState) = state.entries.count { it.song.karaokeTurn?.id in ids }
+            connection.addToQueue(reserved, playNext = false)
+            scope.launch {
+                val state = withTimeoutOrNull(3000) { connection.queueState.first { countAccepted(it) == reserved.size } }
+                    ?: connection.queueState.value
+                val count = countAccepted(state)
+                val skipped = requested.size - count
+                snackbar.showSnackbar("${queueSongCount(count)} added to queue${if (skipped > 0) " · $skipped skipped" else ""}.")
+            }
+        }
+    }
+
+    fun requestBookQueue(songs: List<SongItem>) {
+        if (songs.isEmpty()) return
+        if (songs.groupingBy(SongItem::id).eachCount().any { it.value > 1 } ||
+            upcoming.any { entry -> songs.any { it.id == entry.song.id } }
+        ) bookQueueRequest = songs
+        else queueBookSongs(songs, skipDuplicates = false)
+    }
+
+    val queueSingerId = if (guest) roomUserId else singer.id
+    val queuedForSinger = if (queueSingerId == null) emptySet() else upcoming.filter {
+        it.song.isSungBy(queueSingerId)
+    }.mapTo(mutableSetOf()) { it.song.id }
+    val singQueuedIds = queuedForSinger + pendingReservations.keys.filter { it.first == singer.id }.map { it.second }
+
+    fun reserve(song: SongItem, fromSing: Boolean = false, performer: KaraokeSinger = singer, playNext: Boolean = false) {
         if (song.isUnavailable) return
+        val reservation = singer.id to song.id
+        if (fromSing) {
+            val alreadyQueued = if (guest) {
+                roomUserId != null &&
+                    roomManager?.roomState?.value?.queue?.any { it.id == song.id && it.suggestedBy == roomUserId } == true
+            } else {
+                connection?.queueState?.value?.karaokeUpcoming(startedTurnId)?.any {
+                    it.song.id == song.id && it.song.isSungBy(singer.id)
+                } == true
+            }
+            if (alreadyQueued || reservation in pendingReservations || (!guest && connection == null)) return
+            pendingReservations[reservation] = Unit
+            haptics.perform(HapticEvent.CONFIRM)
+        }
         if (guest) {
             roomManager?.suggestTrack(song)
+            if (fromSing) scope.launch {
+                val accepted = try {
+                    withTimeoutOrNull(3_000) {
+                        roomManager?.roomState?.first { state ->
+                            roomUserId != null && state?.queue?.any { it.id == song.id && it.suggestedBy == roomUserId } == true
+                        }
+                    } != null
+                } finally {
+                    pendingReservations.remove(reservation)
+                }
+                if (!accepted) snackbar.showSnackbar("Song suggestion pending.")
+            }
             return
         }
         if (connection == null) return
-        val reserved = turn(song)
-        connection.addToQueue(reserved, playNext = false)
+        val reserved = turn(song, performer)
+        connection.addToQueue(reserved, playNext = playNext)
         scope.launch {
             val state = withTimeoutOrNull(3_000) {
                 connection.queueState.first { queueState ->
@@ -271,12 +501,13 @@ internal fun KaraokeMode(
             }
             val turns = state?.karaokeUpcoming(startedTurnId).orEmpty()
             val index = turns.indexOfFirst { it.song.karaokeTurn == reserved.karaokeTurn }
+            if (fromSing) pendingReservations.remove(reservation)
             if (index < 0) {
                 snackbar.showSnackbar("Couldn’t queue ${song.title}.")
                 return@launch
             }
             if (snackbar.showSnackbar(
-                    "${singer.name} · Queue position ${index + 1}",
+                    "${performer.name} · Queue position ${index + 1}",
                     actionLabel = "Undo",
                     duration = SnackbarDuration.Short,
                 ) == SnackbarResult.ActionPerformed
@@ -288,15 +519,27 @@ internal fun KaraokeMode(
         }
     }
 
-    val songRow: KaraokeSongContent = { song, collection, style ->
+    fun requestQueueSong(song: SongItem, performer: KaraokeSinger, playNext: Boolean = false) {
+        if (upcoming.any { it.song.id == song.id }) duplicateRequest = KaraokeQueueRequest(song, performer, playNext)
+        else reserve(song, performer = performer, playNext = playNext)
+    }
+
+    val songRow: KaraokeSongContent = { song, collection, style, onPlay ->
+        val fromSing = style == KaraokeSongStyle.RECOMMENDATION
         KaraokeSongRow(
             song = song,
             style = style,
             favorite = singer.favorites.any { it.id == song.id },
-            queued = upcoming.any { it.song.id == song.id && it.song.karaokeTurn?.singerId == singer.id },
-            onSing = if (guest) null else { { singNow(song) } },
-            onQueue = { reserve(song) },
-            onFavorite = { updateBooks(books.updateSinger(singer.id) { it.copy(favorites = it.favorites.toggleSong(song)) }) },
+            queued = if (fromSing) song.id in singQueuedIds else upcoming.any {
+                it.song.id == song.id && it.song.karaokeTurn?.singerId == singer.id
+            },
+            onSing = if (guest) null else { { onPlay?.invoke(); singNow(song) } },
+            onQueue = {
+                val target = books.singers.firstOrNull { it.id == queueSearchSingerId }
+                if (fromSing) reserve(song, fromSing = true)
+                else requestQueueSong(song, target ?: singer)
+            },
+            onFavorite = { toggleFavorite(song) },
             onCollection = { collectionSong = song },
             downloaded = song.id in videoIds,
             downloading = song.id in downloading,
@@ -342,28 +585,105 @@ internal fun KaraokeMode(
         }
     }
 
+    fun reorderUpcoming(mode: KaraokeQueueMode) {
+        if (guest || connection == null || mode == KaraokeQueueMode.STANDARD) return
+        val live = connection.queueState.value
+        val waiting = live.karaokeUpcoming(startedTurnId)
+        val current = live.entries.getOrNull(live.currentIndex)
+        val activeTurn = current?.song?.karaokeTurn?.takeUnless { current.key == waiting.firstOrNull()?.key }
+        val reordered = when (mode) {
+            KaraokeQueueMode.FAIR_ROTATION -> fairKaraokeOrder(waiting, activeTurn)
+            KaraokeQueueMode.SHUFFLE -> waiting.shuffled()
+            KaraokeQueueMode.STANDARD -> waiting
+        }
+        if (waiting == reordered) return
+        val order = live.withUpcomingOrder(waiting, reordered) ?: return
+        if (connection.reorderQueueEntries(order) && current?.key == waiting.firstOrNull()?.key && current?.key != reordered.first().key) {
+            connection.selectQueueEntry(reordered.first().key, startPlaying = false)
+        }
+    }
+
+    val upcomingKeys = upcoming.mapTo(mutableSetOf(), MusicQueueEntry::key)
+    var previousUpcomingKeys by remember { mutableStateOf(upcomingKeys.toSet()) }
+    LaunchedEffect(upcomingKeys, books.preferences.queueMode, guest) {
+        val added = (upcomingKeys - previousUpcomingKeys).isNotEmpty()
+        previousUpcomingKeys = upcomingKeys
+        if (!guest && added && books.preferences.queueMode == KaraokeQueueMode.FAIR_ROTATION) {
+            reorderUpcoming(KaraokeQueueMode.FAIR_ROTATION)
+        }
+    }
+
+    fun removeQueueTurns(keys: Set<Long>, completed: Boolean = false) {
+        if (guest || connection == null) return
+        val live = connection.queueState.value
+        val candidates = if (completed) live.entries.take(live.currentIndex.coerceAtLeast(0)) else live.karaokeUpcoming(startedTurnId)
+        val allowed = candidates.mapTo(mutableSetOf(), MusicQueueEntry::key).intersect(keys)
+        if (allowed.isEmpty() || connection.removeQueueEntries(allowed) == null) return
+        val removals = connection.pendingQueueRemovals()
+        scope.launch {
+            val result = snackbar.showSnackbar(
+                "Removed ${queueSongCount(allowed.size)}", actionLabel = "Undo", duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) connection.restoreQueueItems(removals)
+            else connection.discardQueueUndo(removals)
+        }
+    }
+
+    fun assignQueueTurn(entry: MusicQueueEntry, performer: KaraokeSinger?, partner: KaraokeSinger? = null) {
+        if (guest || connection == null) return
+        val live = connection.queueState.value.karaokeUpcoming(startedTurnId).firstOrNull { it.key == entry.key } ?: return
+        val assignment = live.song.karaokeTurn.assignSinger(performer, partner, UUID.randomUUID().toString())
+        connection.moveQueueEntry(live.key, live.key, live.song.copy(karaokeTurn = assignment))
+    }
+
     val avatar = singer.profilePhoto(profileImageUrl)
     val addSongs = { onSelectTab(KaraokeTab.SEARCH) }
+    val hasNext = queue.currentIndex in 0 until queue.entries.lastIndex
+    val queueSong = if (guest) room?.currentTrack?.asGuestSong(0) else currentSong.takeIf {
+        playbackState != PlayerConnection.PlaybackState.ENDED &&
+            (currentTurn == null || currentTurn.id == startedTurnId || currentTurnPlaying)
+    }
+    val queuePlayback = KaraokeQueuePlayback(
+        song = queueSong,
+        singerName = queueSong?.queueSingerName()?.takeIf(String::isNotBlank),
+        playing = if (guest) room?.isPlaying == true else playing,
+        connection = connection.takeUnless { guest },
+        remotePositionMs = room?.position ?: 0L,
+        remoteDurationMs = room?.currentTrack?.duration ?: 0L,
+        onOpen = onOpenPlayer.takeUnless { guest },
+        onToggle = connection?.let { player -> player::togglePlayPause }?.takeUnless { guest },
+        onSkip = connection?.let { player -> player::skipToNext }?.takeIf { !guest && hasNext },
+    )
     val dock: (@Composable () -> Unit)? =
         if (!guest && showDock && activeTab != KaraokeTab.QUEUE && currentSong != null && connection != null) {
-            { KaraokeDock(currentSong, connection, expanded, playing, onOpenPlayer) }
+            {
+                KaraokeMiniPlayer(currentSong, connection, playing, hasNext, onOpenPlayer,
+                    onUpcoming = {
+                        if (activeTab == KaraokeTab.SING) showUpcoming = true else bookQuickActions = true
+                    },
+                    onSwipeUp = activeTab != KaraokeTab.SING,
+                )
+            }
         } else {
             null
         }
 
-    KaraokeTheme(currentSong?.thumbnail, dark = darkTheme) {
+    KaraokeTheme(currentSong?.thumbnail, dark = darkTheme, inheritAppTheme = true) {
+        KaraokeTurnReminderEffect(singer, queueSingerId, queueSong, upcoming.firstOrNull(), snackbar) { turnId ->
+            updateBooks(books.updateSinger(singer.id) { it.copy(remindedTurns = (it.remindedTurns + turnId).takeLast(64)) })
+        }
         KaraokeScaffold(
             tab = activeTab,
             onSelectTab = onSelectTab,
             compact = compact,
-            railAboveDock = !compact && !expanded && activeTab == KaraokeTab.SING,
+            railAboveDock = !compact,
             queueCount = upcoming.size,
             dock = dock,
             modifier = modifier,
         ) {
             Column(Modifier.fillMaxSize()) {
-                KaraokeTitleBar(
-                    singer, avatar, singerMenuExpanded = showSingers,
+                if (activeTab != KaraokeTab.SONGBOOK || selectedShelf == null) KaraokeTitleBar(
+                    singer, avatar, singerMenuExpanded = showSingers, singDashboard = activeTab != KaraokeTab.SEARCH,
                     onSwitch = { showSingers = !showSingers },
                     members = room?.users.orEmpty(), hasRoom = room != null, localMemberId = roomUserId,
                     onRoom = {
@@ -396,69 +716,275 @@ internal fun KaraokeMode(
                         },
                     )
                 }
-                if (activeTab == KaraokeTab.SING) KaraokeCategories(category) { category = it }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
-                        KaraokeTab.SING -> Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(if (expanded) 1.56f else 1f)) {
+                        KaraokeTab.SING -> {
+                            key(singer.id) {
                                 KaraokeSing(
                                     singer = singer,
-                                    category = category,
-                                    next = upcoming.firstOrNull().takeUnless { expanded },
-                                    compact = compact,
-                                    onQueue = { onSelectTab(KaraokeTab.QUEUE) },
-                                    onGenres = { genres ->
-                                        updateBooks(books.updateSinger(singer.id) {
-                                            it.copy(genres = genres, genrePromptSeen = true)
-                                        })
-                                    },
-                                    songRow = songRow,
+                                    downloaded = downloaded,
+                                    downloadedIds = videoIds,
+                                    queuedIds = singQueuedIds,
+                                    guest = guest,
+                                    snackbar = snackbar,
+                                    onSingerUpdate = { updateBooks(books.updateSinger(singer.id, it)) },
+                                    onFind = addSongs,
+                                    onSing = ::singNow,
+                                    onSingAll = ::singSongs,
+                                    onQueue = { reserve(it, fromSing = true) },
+                                    songRow = { song, onPlay -> songRow(song, null, KaraokeSongStyle.RECOMMENDATION, onPlay) },
                                 )
                             }
-                            if (expanded) {
-                                Surface(
-                                    modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 18.dp, bottom = 8.dp, top = 8.dp),
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                ) {
-                                    KaraokeTurns(upcoming, ::playTurn, { connection?.removeQueueEntry(it.key) }, ::moveTurn,
-                                        compactPanel = true, editable = !guest)
-                                }
-                            }
                         }
-                        KaraokeTab.SEARCH -> KaraokeSearch(songRow)
-                        KaraokeTab.QUEUE -> KaraokeQueue(
-                            expanded = expanded,
+                        KaraokeTab.SEARCH -> searchState.SaveableStateProvider(singer.id) {
+                            KaraokeSearch(
+                                singer, downloaded, singQueuedIds, downloading, guest,
+                                onHistoryChange = { updateBooks(books.updateSinger(singer.id, it)) },
+                                onPlay = ::singNow,
+                                onQueue = { requestQueueSong(it, books.singers.firstOrNull { profile -> profile.id == queueSearchSingerId } ?: singer) },
+                                onActions = { searchSongActions = it },
+                            )
+                        }
+                        KaraokeTab.QUEUE -> KaraokeQueueScreen(
+                            playback = queuePlayback,
                             entries = upcoming,
-                            editable = !guest,
-                            nowPlaying = { modifier, large ->
-                                if (guest) KaraokeHostPlayback(room?.currentTrack?.toSongItem(), modifier, isPlaying = room?.isPlaying == true)
-                                else KaraokeNowPlaying(currentSong, connection, playing, large, onOpenPlayer, modifier)
-                            },
-                            onPlay = ::playTurn,
-                            onRemove = { connection?.removeQueueEntry(it.key) },
-                            onMove = ::moveTurn,
-                            onAddSongs = addSongs,
-                        )
-                        KaraokeTab.SONGBOOK -> KaraokeSongbook(
                             singer = singer,
-                            downloaded = downloaded,
+                            singerId = queueSingerId,
+                            singers = books.singers.associateBy(KaraokeSinger::id) + listOfNotNull(queueSingerId?.let { it to singer }),
+                            defaultPhoto = profileImageUrl,
+                            preferences = books.preferences,
                             downloadedIds = videoIds,
-                            selectedShelf = selectedShelf,
-                            onSelectShelf = { selectedShelf = it },
-                            expanded = expanded,
-                            listState = collectionListState,
-                            downloading = downloading,
-                            onDownloadSongs = ::downloadSongs,
-                            onCreate = { nameDialog = KaraokeNameDialog("New collection") },
-                            onRename = { nameDialog = KaraokeNameDialog("Rename collection", it) },
-                            onDelete = { deleteCollection = it },
-                            songRow = songRow,
+                            editable = !guest && connected,
+                            restoring = !guest && !connected && currentSong != null,
+                            listState = queueListState,
+                            focusEntry = queueFocus,
+                            onFocusHandled = { queueFocus = null },
+                            onAdd = { queuePanel = KaraokeQueuePanel.ADD },
+                            onSongbook = { onSelectTab(KaraokeTab.SONGBOOK) },
+                            onReminder = {
+                                val enable = !singer.turnReminder
+                                updateBooks(books.updateSinger(singer.id) { it.copy(turnReminder = enable) })
+                                if (enable && Build.VERSION.SDK_INT >= 33 &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            },
+                            onManage = { queuePanel = KaraokeQueuePanel.MANAGE },
+                            onEntry = { queueEntryKey = it.key; queuePanel = KaraokeQueuePanel.ENTRY },
+                            onAssign = { queueEntryKey = it.key; queuePanel = KaraokeQueuePanel.ASSIGN },
+                            onMove = ::moveTurn,
                         )
+                        KaraokeTab.SONGBOOK -> key(singer.id) {
+                            KaraokeSongbook(singer, profileImageUrl, selectedShelf, { selectedShelf = it }, downloaded,
+                                downloading, transfers, storageBytes, downloadSizes, upcoming.map { it.song }, guest, collectionListState,
+                                KaraokeBookActions(
+                                    updateSinger = { updateBooks(books.updateSinger(singer.id, it)) },
+                                    saveCollection = ::saveBookCollection,
+                                    addSongs = ::addBookSongs,
+                                    removeSongs = ::removeBookSongs,
+                                    deleteCollections = ::deleteBookCollections,
+                                    play = ::singSongs,
+                                    playCollection = { songs, shuffle ->
+                                        val order = if (shuffle) songs.shuffled() else songs
+                                        if (!guest && order.isNotEmpty()) {
+                                            if (currentSong != null || upcoming.isNotEmpty()) bookPlayRequest = order
+                                            else singSongs(order)
+                                        }
+                                    },
+                                    queue = ::requestBookQueue,
+                                    download = { downloadSongs(it) },
+                                    removeDownloads = ::removeDownloadedSongs,
+                                    dismissFailed = videoDownloads::dismissFailures,
+                                    toggleFavorite = ::toggleFavorite,
+                                    playNext = { requestQueueSong(it, singer, playNext = true) },
+                                    downloadSettings = { showDownloadSettings = true },
+                                    saveSong = { collectionSong = it },
+                                    find = addSongs,
+                                ))
+                        }
                     }
                     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp))
                 }
+            }
+        }
+
+        if (activeTab == KaraokeTab.SEARCH) searchSongActions?.let { song ->
+            val performer = books.singers.firstOrNull { it.id == queueSearchSingerId } ?: singer
+            BookSongActionsSheet(song, song.id in videoIds, singer.favorites.any { it.id == song.id }, guest,
+                dismiss = { searchSongActions = null },
+                onPlay = { searchSongActions = null; singNow(song) },
+                onQueue = { searchSongActions = null; requestQueueSong(song, performer) },
+                onFavorite = { searchSongActions = null; toggleFavorite(song) },
+                onSave = { searchSongActions = null; collectionSong = song },
+                onDownload = { searchSongActions = null; downloadSongs(listOf(song)) },
+                onRemoveDownload = { searchSongActions = null; searchRemoveDownload = song.id },
+                onRemoveSong = null, onMoveUp = null, onMoveDown = null,
+                onPlayNext = { searchSongActions = null; requestQueueSong(song, performer, playNext = true) },
+            )
+        }
+        searchRemoveDownload?.let { id ->
+            QueueConfirmation("Remove downloaded media?", "This song will require a connection for every singer. Favorites and collections will remain.",
+                "Remove", { searchRemoveDownload = null }) {
+                searchRemoveDownload = null
+                removeDownloadedSongs(setOf(id))
+            }
+        }
+
+        if (activeTab == KaraokeTab.QUEUE) {
+            val dismiss = { queuePanel = null }
+            val entry = upcoming.firstOrNull { it.key == queueEntryKey }
+            val savedQueues = singer.collections.filter { it.savedQueue.isNotEmpty() }
+            when (queuePanel) {
+                KaraokeQueuePanel.ADD -> QueueAddSongSheet(singer, books.singers, downloaded, guest, dismiss,
+                    onSearch = { performer ->
+                        queueSearchSingerId = performer.id
+                        dismiss()
+                        addSongs()
+                    },
+                    onAdd = { song, performer -> dismiss(); requestQueueSong(song, performer) },
+                )
+                KaraokeQueuePanel.ENTRY -> if (entry != null) {
+                    val entryIndex = upcoming.indexOf(entry)
+                    QueueEntrySheet(entry, entryIndex, upcoming.size, !guest && connection != null,
+                        favorite = singer.favorites.any { it.id == entry.song.id },
+                        canDownload = !entry.song.isUnavailable && !entry.song.isLive && entry.song.id !in videoIds && entry.song.id !in downloading,
+                        hasPartner = books.singers.any { it.id != entry.song.karaokeTurn?.singerId } &&
+                            books.singers.any { it.id == entry.song.karaokeTurn?.singerId },
+                        onDismiss = dismiss,
+                        onPlay = { dismiss(); playTurn(entry) },
+                        onMove = { position -> upcoming.getOrNull(position)?.let { moveTurn(entry, it) }; dismiss() },
+                        onSinger = { queuePanel = KaraokeQueuePanel.ASSIGN },
+                        onPartner = { queuePanel = KaraokeQueuePanel.DUET },
+                        onFavorite = {
+                            updateBooks(books.updateSinger(singer.id) { it.copy(favorites = it.favorites.toggleSong(entry.song)) })
+                            dismiss()
+                        },
+                        onSave = { dismiss(); collectionSong = entry.song },
+                        onDownload = { dismiss(); downloadSongs(listOf(entry.song)) },
+                        onRemove = { dismiss(); removeQueueTurns(setOf(entry.key)) },
+                    )
+                }
+                KaraokeQueuePanel.ASSIGN, KaraokeQueuePanel.DUET -> if (entry != null && !guest) {
+                    val primary = books.singers.firstOrNull { it.id == entry.song.karaokeTurn?.singerId }
+                    val duet = queuePanel == KaraokeQueuePanel.DUET
+                    val currentPartner = books.singers.firstOrNull { it.id == entry.song.karaokeTurn?.partnerId }
+                    QueueSingerSheet(if (duet) "Choose a duet partner" else "Assign singer",
+                        books.singers.filter { !duet || it.id != primary?.id }, profileImageUrl,
+                        if (duet) currentPartner?.id else primary?.id, true, dismiss) { chosen ->
+                        if (duet) assignQueueTurn(entry, primary, chosen)
+                        else assignQueueTurn(entry, chosen, currentPartner)
+                        dismiss()
+                    }
+                }
+                KaraokeQueuePanel.ASSIGN_ALL -> if (!guest) {
+                    QueueSingerSheet("Assign unassigned songs", books.singers, profileImageUrl, singer.id, false, dismiss) { performer ->
+                        if (performer != null) upcoming.filter { it.song.karaokeTurn.singerIds().isEmpty() }.forEach {
+                            assignQueueTurn(it, performer)
+                        }
+                        dismiss()
+                    }
+                }
+                KaraokeQueuePanel.RESTORE -> if (!guest) QueueRestoreSheet(savedQueues, dismiss) { collection ->
+                    dismiss()
+                    queueConfirmation = KaraokeQueueConfirmation("Restore ${collection.name}?",
+                        "Add the saved requests after the songs already waiting.", "Restore") {
+                        if (!guest) connection?.addToQueue(collection.savedQueue.map { song ->
+                            val saved = song.karaokeTurn
+                            song.copy(karaokeTurn = saved?.copy(id = UUID.randomUUID().toString())
+                                ?: KaraokeTurn(UUID.randomUUID().toString(), "", ""))
+                        })
+                    }
+                }
+                KaraokeQueuePanel.MANAGE -> QueueManagementSheet(upcoming, books.preferences, !guest && connection != null,
+                    group = books.preferences.queueLayout.isGroup(upcoming, queueSong, queueSingerId),
+                    hasSavedQueues = savedQueues.isNotEmpty(),
+                    onDismiss = dismiss,
+                    onMode = { mode ->
+                        val action = {
+                            if (!guest) {
+                                updateBooks(books.copy(preferences = books.preferences.copy(queueMode = mode)))
+                                reorderUpcoming(mode)
+                            }
+                        }
+                        if (upcoming.size > 1 && mode != KaraokeQueueMode.STANDARD) {
+                            dismiss()
+                            queueConfirmation = KaraokeQueueConfirmation("Use ${mode.label}?",
+                                if (mode == KaraokeQueueMode.FAIR_ROTATION) "Alternate singers where possible while keeping each singer’s requests in order."
+                                else "Randomize the upcoming songs while the current song keeps playing.", "Apply", action)
+                        } else action()
+                    },
+                    onReshuffle = { dismiss(); reorderUpcoming(KaraokeQueueMode.SHUFFLE) },
+                    onDisplay = { updateBooks(books.copy(preferences = it(books.preferences))) },
+                    onManageSingers = { dismiss(); showSingers = true },
+                    onAssign = { queuePanel = KaraokeQueuePanel.ASSIGN_ALL },
+                    onSave = {
+                        dismiss()
+                        nameDialog = KaraokeNameDialog("Save queue as collection", savedQueue = upcoming.map { it.song })
+                    },
+                    onRestore = { queuePanel = KaraokeQueuePanel.RESTORE },
+                    onRemoveDuplicates = {
+                        val seen = mutableSetOf<Pair<String, Set<String>>>()
+                        val keys = upcoming.filterNot { seen.add(it.song.id to it.song.karaokeTurn.singerIds()) }.mapTo(mutableSetOf(), MusicQueueEntry::key)
+                        dismiss()
+                        queueConfirmation = KaraokeQueueConfirmation("Remove duplicate requests?",
+                            "Keep the first request for each version and singer assignment.", "Remove") { removeQueueTurns(keys) }
+                    },
+                    onClearCompleted = if (queue.currentIndex > 0) {
+                        {
+                            val keys = queue.entries.take(queue.currentIndex).mapTo(mutableSetOf(), MusicQueueEntry::key)
+                            dismiss()
+                            queueConfirmation = KaraokeQueueConfirmation("Clear completed entries?", "Remove songs before the current position.", "Clear") {
+                                removeQueueTurns(keys, completed = true)
+                            }
+                        }
+                    } else null,
+                    onClear = {
+                        val keys = upcoming.mapTo(mutableSetOf(), MusicQueueEntry::key)
+                        dismiss()
+                        queueConfirmation = KaraokeQueueConfirmation("Clear upcoming queue?",
+                            "Remove all waiting requests. The current performance will continue.", "Clear") { removeQueueTurns(keys) }
+                    },
+                )
+                null -> Unit
+            }
+        }
+
+        duplicateRequest?.let { request ->
+            val index = upcoming.indexOfFirst { it.song.id == request.song.id }
+            AlertDialog(
+                onDismissRequest = { duplicateRequest = null },
+                title = { Text("Already in queue") },
+                text = { Text(if (index >= 0) "This karaoke version is queued at position ${index + 1}." else "Add a request for this karaoke version?") },
+                confirmButton = { TextButton(onClick = {
+                    duplicateRequest = null
+                    reserve(request.song, performer = request.singer, playNext = request.playNext)
+                }) { Text("Add again") } },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { duplicateRequest = null }) { Text("Cancel") }
+                        if (index >= 0) TextButton(onClick = {
+                            queueFocus = upcoming[index].key
+                            duplicateRequest = null
+                            onSelectTab(KaraokeTab.QUEUE)
+                        }) { Text("View in queue") }
+                    }
+                },
+            )
+        }
+        queueConfirmation?.let { confirmation ->
+            QueueConfirmation(confirmation.title, confirmation.body, confirmation.label, { queueConfirmation = null }) {
+                queueConfirmation = null
+                confirmation.onConfirm()
+            }
+        }
+
+        if (showUpcoming && activeTab == KaraokeTab.SING) {
+            AdaptiveModalBottomSheet(onDismissRequest = { showUpcoming = false }) {
+                Text("Up next", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.headlineSmall)
+                KaraokeTurns(upcoming, onPlay = { entry ->
+                    showUpcoming = false
+                    playTurn(entry)
+                }, onRemove = { connection?.removeQueueEntry(it.key) }, onMove = ::moveTurn,
+                    compactPanel = true, editable = !guest, modifier = Modifier.heightIn(max = 440.dp))
             }
         }
 
@@ -473,6 +999,19 @@ internal fun KaraokeMode(
                 onDismiss = { showKaraokeSettings = false },
                 onExit = onExitKaraoke,
             )
+        }
+
+        if (showDownloadSettings) KaraokeDownloadSettingsDialog(singer, books.preferences,
+            updateSinger = { updated -> updateBooks(books.updateSinger(singer.id) { updated }) },
+            updatePreferences = { updateBooks(books.copy(preferences = it)) },
+            dismiss = { showDownloadSettings = false },
+        )
+        mobileDownloadSongs?.let { songs ->
+            QueueConfirmation("Download using mobile data?", "Download ${queueSongCount(songs.size)} over your mobile connection?",
+                "Download", { mobileDownloadSongs = null }) {
+                mobileDownloadSongs = null
+                downloadSongs(songs, mobileConfirmed = true)
+            }
         }
 
         if (showSingerEditor) {
@@ -501,7 +1040,8 @@ internal fun KaraokeMode(
                         })
                     })
                     else -> updateBooks(books.updateSinger(singer.id) {
-                        it.copy(collections = it.collections + KaraokeCollection(id, name, listOfNotNull(dialog.song?.asSongbookVersion())))
+                        val songs = (dialog.savedQueue + listOfNotNull(dialog.song)).map(SongItem::asSongbookVersion).distinctBy(SongItem::id)
+                        it.copy(collections = it.collections + KaraokeCollection(id, name, songs, dialog.savedQueue))
                     })
                 }
                 nameDialog = null
@@ -518,11 +1058,7 @@ internal fun KaraokeMode(
                         items(singer.collections, key = KaraokeCollection::id) { collection ->
                             val added = collection.songs.any { it.id == song.id }
                             TextButton(enabled = !added, onClick = {
-                                updateBooks(books.updateSinger(singer.id) { profile ->
-                                    profile.copy(collections = profile.collections.map {
-                                        if (it.id == collection.id) it.copy(songs = it.songs + song.asSongbookVersion()) else it
-                                    })
-                                })
+                                addBookSongs(collection, listOf(song))
                                 collectionSong = null
                             }) { Text(if (added) "${collection.name} (added)" else collection.name) }
                         }
@@ -536,30 +1072,50 @@ internal fun KaraokeMode(
             )
         }
 
-        deleteCollection?.let { collection ->
-            AlertDialog(
-                onDismissRequest = { deleteCollection = null },
-                title = { Text("Delete collection?") },
-                text = { Text(collection.name) },
-                confirmButton = { TextButton(onClick = {
-                    updateBooks(books.updateSinger(singer.id) { profile ->
-                        profile.copy(collections = profile.collections.filterNot { it.id == collection.id })
-                    })
-                    if (selectedShelf == collection.id) selectedShelf = null
-                    deleteCollection = null
-                }) { Text("Delete") } },
-                dismissButton = { TextButton(onClick = { deleteCollection = null }) { Text("Cancel") } },
-            )
+        bookPlayRequest?.let { songs ->
+            AlertDialog(onDismissRequest = { bookPlayRequest = null }, title = { Text("Start this collection?") },
+                text = { Text("Play the collection now or add it after the waiting requests.") },
+                confirmButton = { TextButton(onClick = { bookPlayRequest = null; if (!guest) singSongs(songs) }) { Text("Play now") } },
+                dismissButton = { Row {
+                    TextButton(onClick = { bookPlayRequest = null }) { Text("Cancel") }
+                    TextButton(onClick = { bookPlayRequest = null; requestBookQueue(songs) }) { Text("Add to queue") }
+                } })
+        }
+        bookQueueRequest?.let { songs ->
+            AlertDialog(onDismissRequest = { bookQueueRequest = null }, title = { Text("Some versions are already queued") },
+                text = { Text("Add every request, or skip versions already waiting in the queue.") },
+                confirmButton = { TextButton(onClick = { bookQueueRequest = null; queueBookSongs(songs, false) }) { Text("Add all") } },
+                dismissButton = { Row {
+                    TextButton(onClick = { bookQueueRequest = null }) { Text("Cancel") }
+                    TextButton(onClick = { bookQueueRequest = null; queueBookSongs(songs, true) }) { Text("Skip duplicates") }
+                } })
+        }
+        if (bookQuickActions && currentSong != null && !guest) {
+            AdaptiveModalBottomSheet(onDismissRequest = { bookQuickActions = false }) {
+                BookSheetTitle(karaokeDisplay(currentSong).title)
+                BookAction("Open karaoke player", R.drawable.karaoke_symbol_mic_external_on_filled) { bookQuickActions = false; onOpenPlayer() }
+                BookAction("View queue", R.drawable.karaoke_symbol_shuffle) { bookQuickActions = false; onSelectTab(KaraokeTab.QUEUE) }
+                BookAction(if (singer.favorites.any { it.id == currentSong.id }) "Remove favorite" else "Add to Favorites",
+                    R.drawable.karaoke_symbol_favorite) {
+                    updateBooks(books.updateSinger(singer.id) { it.copy(favorites = it.favorites.toggleSong(currentSong)) })
+                    bookQuickActions = false
+                }
+                BookAction("Save to Songbook", R.drawable.karaoke_symbol_menu_book) { bookQuickActions = false; collectionSong = currentSong }
+                if (currentSong.id !in videoIds && currentSong.id !in downloading && !currentSong.isUnavailable && !currentSong.isLive) {
+                    BookAction("Download video", R.drawable.karaoke_symbol_download) { bookQuickActions = false; downloadSongs(listOf(currentSong)) }
+                }
+                BookAction("Stop playback", R.drawable.karaoke_symbol_close) { bookQuickActions = false; connection?.stop() }
+            }
         }
     }
 }
 
-private enum class KaraokeSongStyle { FEATURED, FEATURED_COMPACT, RECOMMENDATION, LIST }
-private typealias KaraokeSongContent = @Composable (SongItem, KaraokeCollection?, KaraokeSongStyle) -> Unit
+private enum class KaraokeSongStyle { RECOMMENDATION, LIST }
+private typealias KaraokeSongContent = @Composable (SongItem, KaraokeCollection?, KaraokeSongStyle, (() -> Unit)?) -> Unit
 
-private data class KaraokeBrowseResult(val songs: List<SongItem> = emptyList(), val failed: Boolean = false)
+internal data class KaraokeBrowseResult(val songs: List<SongItem> = emptyList(), val failed: Boolean = false)
 
-private suspend fun searchKaraoke(query: String): KaraokeBrowseResult =
+internal suspend fun searchKaraoke(query: String): KaraokeBrowseResult =
     withTimeoutOrNull(15_000) {
         withContext(Dispatchers.IO) {
             try {
@@ -579,260 +1135,6 @@ private suspend fun searchKaraoke(query: String): KaraokeBrowseResult =
     } ?: KaraokeBrowseResult(failed = true)
 
 @Composable
-private fun KaraokeSing(
-    singer: KaraokeSinger,
-    category: String,
-    next: MusicQueueEntry?,
-    compact: Boolean,
-    onQueue: () -> Unit,
-    onGenres: (Set<String>) -> Unit,
-    songRow: KaraokeSongContent,
-) {
-    val savedGenre = singer.genres.firstOrNull()?.let { if (it == "OPM Videoke") "OPM" else it }
-    val network by PlaybackNetworkStateStore.state.collectAsStateWithLifecycle()
-    var retry by remember { mutableStateOf(0) }
-    var showHistory by rememberSaveable(singer.id) { mutableStateOf(false) }
-    var choices by rememberSaveable(singer.id) { mutableStateOf(arrayListOf<String>()) }
-    var browsing by remember { mutableStateOf<KaraokeBrowseResult?>(null) }
-    val favoriteArtist = singer.favorites.firstOrNull()?.artists?.firstOrNull()?.name?.takeIf {
-        it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) && !it.equals("Unknown artist", ignoreCase = true)
-    }
-    val recommendation = karaokeCategories[savedGenre] ?: favoriteArtist?.let { "$it karaoke version" }
-    var recommendations by remember { mutableStateOf<KaraokeBrowseResult?>(null) }
-    LaunchedEffect(category, retry, network.connected) {
-        browsing = null
-        if (network.connected) {
-            val result = searchKaraoke(karaokeCategories.getValue(category))
-            browsing = if (result.songs.isEmpty() && category == karaokeCategories.keys.first()) {
-                val broad = searchKaraoke("karaoke with lyrics")
-                if (broad.songs.isNotEmpty()) broad else result.copy(failed = result.failed || broad.failed)
-            } else {
-                result
-            }
-        }
-    }
-    LaunchedEffect(singer.id, recommendation, network.connected) {
-        recommendations = null
-        if (recommendation != null && network.connected) recommendations = searchKaraoke(recommendation)
-    }
-    val suggested = recommendations?.songs.orEmpty()
-        .filter { song -> singer.favorites.none { it.id == song.id } && singer.history.none { it.id == song.id } }
-        .take(2)
-    val colors = MaterialTheme.colorScheme
-
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            if (singer.history.isNotEmpty()) {
-                item("history-heading") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        KaraokeHeading("Sing again", Modifier.weight(1f))
-                        if (singer.history.size > 1) {
-                            TextButton(onClick = { showHistory = !showHistory }) { Text(if (showHistory) "Show less" else "History") }
-                        }
-                    }
-                }
-                item("history-feature") {
-                    songRow(singer.history.first(), null, if (compact) KaraokeSongStyle.FEATURED_COMPACT else KaraokeSongStyle.FEATURED)
-                }
-                if (showHistory) {
-                    items(singer.history.drop(1), key = { "history-${it.id}" }) { songRow(it, null, KaraokeSongStyle.LIST) }
-                }
-            }
-            if (suggested.isNotEmpty()) {
-                item("recommended-heading") {
-                    Column(Modifier.padding(top = 6.dp)) {
-                        KaraokeHeading("For ${singer.name}")
-                        Text(
-                            if (savedGenre != null) "Based on your $savedGenre choices" else "Because you saved songs by $favoriteArtist",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                items(suggested, key = { "recommended-${it.id}" }) { songRow(it, null, KaraokeSongStyle.RECOMMENDATION) }
-            }
-            val result = browsing
-            when {
-                !network.connected -> item("offline") { Text("Connect to the internet to browse karaoke videos. Saved videos are in Songbook.") }
-                result == null -> item("loading") { KaraokeLoading() }
-                result.failed -> item("failed") {
-                    Column {
-                        Text("Karaoke videos couldn’t load.")
-                        TextButton(onClick = { retry++ }) { Text("Retry") }
-                    }
-                }
-                result.songs.isEmpty() -> item("empty") { Text("No karaoke versions found in this category.") }
-                else -> items(result.songs, key = { "browse-${it.id}" }) { songRow(it, null, KaraokeSongStyle.LIST) }
-            }
-            if (!singer.genrePromptSeen) {
-                item("genre-prompt") {
-                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Pick your favorite genres", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(karaokeCategories.keys.filterNot { it == "Trending" }) { label ->
-                                KaraokeCategoryPill(label, label in choices) {
-                                    choices = ArrayList(if (label in choices) choices - label else choices + label)
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { onGenres(emptySet()) }) { Text("Skip") }
-                            Button(enabled = choices.isNotEmpty(), onClick = { onGenres(choices.toSet()) }) { Text("Save genres") }
-                        }
-                    }
-                }
-            }
-        }
-        if (next != null) {
-            Surface(
-                onClick = onQueue,
-                shape = RoundedCornerShape(16.dp),
-                color = colors.surfaceContainer,
-                contentColor = colors.onSurface,
-                border = BorderStroke(1.dp, colors.outlineVariant),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).heightIn(min = 62.dp),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(LuctifyIcons.AutoMirrored.Filled.List, contentDescription = null)
-                    Column(Modifier.weight(1f)) {
-                        Text(next.song.karaokeTurn?.let { "Up next · ${it.singerName}" } ?: "Up next",
-                            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(next.song.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(LuctifyIcons.Outlined.ChevronRight, contentDescription = null)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KaraokeCategories(category: String, onSelect: (String) -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(karaokeCategories.keys.toList()) { label ->
-            KaraokeCategoryPill(label, label == category) { onSelect(label) }
-        }
-    }
-}
-
-@Composable
-private fun KaraokeCategoryPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.heightIn(min = 48.dp).clip(CircleShape).selectable(selected, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = if (selected) colors.primaryContainer else colors.secondaryContainer,
-            contentColor = if (selected) colors.onPrimaryContainer else colors.onSecondaryContainer,
-        ) {
-            Text(label, Modifier.padding(horizontal = 15.dp, vertical = 9.dp), style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-        }
-    }
-}
-
-@Composable
-private fun KaraokeSearch(songRow: KaraokeSongContent) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var submitted by rememberSaveable { mutableStateOf("") }
-    var attempt by remember { mutableStateOf(0) }
-    var result by remember { mutableStateOf<KaraokeBrowseResult?>(null) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    fun submit() {
-        if (query.isBlank()) return
-        keyboard?.hide()
-        submitted = query.trim()
-        attempt++
-    }
-    LaunchedEffect(submitted, attempt) {
-        if (submitted.isNotBlank()) {
-            result = null
-            val searchTerm = if (karaokeTitle.containsMatchIn(submitted) || submitted.contains("instrumental", true)) submitted else "$submitted karaoke"
-            result = searchKaraoke(searchTerm)
-        }
-    }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item("search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Song or artist") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit() }),
-                trailingIcon = {
-                    IconButton(onClick = ::submit, enabled = query.isNotBlank()) {
-                        Icon(LuctifyIcons.Outlined.Search, contentDescription = "Search karaoke")
-                    }
-                },
-            )
-        }
-        val found = result
-        when {
-            submitted.isBlank() -> Unit
-            found == null -> item("loading") { KaraokeLoading() }
-            found.failed -> item("failed") { Text("Search is unavailable. Try again when you’re connected.") }
-            found.songs.isEmpty() -> item("empty") { Text("No karaoke versions found.") }
-            else -> items(found.songs, key = SongItem::id) { songRow(it, null, KaraokeSongStyle.LIST) }
-        }
-    }
-}
-
-@Composable
-private fun KaraokeQueue(
-    expanded: Boolean,
-    entries: List<MusicQueueEntry>,
-    editable: Boolean,
-    nowPlaying: @Composable (Modifier, Boolean) -> Unit,
-    onPlay: (MusicQueueEntry) -> Unit,
-    onRemove: (MusicQueueEntry) -> Unit,
-    onMove: (MusicQueueEntry, MusicQueueEntry) -> Unit,
-    onAddSongs: () -> Unit,
-) {
-    if (expanded) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            LazyColumn(
-                Modifier.weight(0.93f),
-                contentPadding = PaddingValues(top = 10.dp, bottom = 12.dp),
-            ) {
-                item { nowPlaying(Modifier.fillMaxWidth(), true) }
-            }
-            Box(Modifier.weight(1.07f)) {
-                KaraokeTurns(entries, onPlay, onRemove, onMove, onAddSongs = onAddSongs, editable = editable)
-            }
-        }
-    } else {
-        KaraokeTurns(
-            entries, onPlay, onRemove, onMove,
-            leading = { nowPlaying(Modifier.padding(bottom = 14.dp), false) },
-            onAddSongs = onAddSongs,
-            editable = editable,
-        )
-    }
-}
-
-@Composable
 private fun KaraokeTurns(
     entries: List<MusicQueueEntry>,
     onPlay: (MusicQueueEntry) -> Unit,
@@ -842,6 +1144,7 @@ private fun KaraokeTurns(
     editable: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     onAddSongs: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState()
@@ -851,7 +1154,7 @@ private fun KaraokeTurns(
         if (dragged != null && target != null) onMove(dragged, target)
     }
     LazyColumn(
-        Modifier.fillMaxSize(),
+        modifier.fillMaxSize(),
         state = list,
         contentPadding = PaddingValues(start = if (compactPanel || leading != null) 12.dp else 0.dp,
             top = 10.dp, end = if (compactPanel || leading != null) 12.dp else 0.dp, bottom = 12.dp),
@@ -973,195 +1276,8 @@ private fun KaraokeTurnMenu(
     }
 }
 
-private const val FAVORITES = "favorites"
-private const val DOWNLOADED = "downloaded"
-
 @Composable
-private fun KaraokeSongbook(
-    singer: KaraokeSinger,
-    downloaded: List<SongItem>,
-    downloadedIds: Set<String>,
-    selectedShelf: String?,
-    onSelectShelf: (String?) -> Unit,
-    expanded: Boolean,
-    listState: LazyListState,
-    downloading: Set<String>,
-    onDownloadSongs: (List<SongItem>) -> Unit,
-    onCreate: () -> Unit,
-    onRename: (KaraokeCollection) -> Unit,
-    onDelete: (KaraokeCollection) -> Unit,
-    songRow: KaraokeSongContent,
-) {
-    val shelf = selectedShelf ?: singer.collections.firstOrNull()?.id.takeIf { expanded }
-    val collection = singer.collections.firstOrNull { it.id == shelf }
-    val title = when (shelf) {
-        FAVORITES -> "Favorites"
-        DOWNLOADED -> "Downloaded"
-        else -> collection?.name
-    }
-    val songs = when (shelf) {
-        FAVORITES -> singer.favorites
-        DOWNLOADED -> downloaded
-        else -> collection?.songs.orEmpty()
-    }
-    val colors = MaterialTheme.colorScheme
-
-    Row(Modifier.fillMaxSize()) {
-        if (expanded || title == null) {
-            Column(Modifier.weight(if (expanded) 0.9f else 1f)) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    state = listState,
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp),
-                ) {
-                    item("shelves") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            SongbookTile("Favorites", LuctifyIcons.Outlined.FavoriteBorder, shelf == FAVORITES,
-                                { onSelectShelf(FAVORITES) }, Modifier.weight(1f))
-                            SongbookTile("Downloaded", LuctifyIcons.Outlined.Download, shelf == DOWNLOADED,
-                                { onSelectShelf(DOWNLOADED) }, Modifier.weight(1f))
-                        }
-                    }
-                    item("collections-heading") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 21.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("My Collections", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold)
-                            TextButton(onClick = onCreate, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Text("+ New collection", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    if (singer.collections.isEmpty()) item("empty") {
-                        Text("Your collections will appear here.", Modifier.padding(vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    }
-                    itemsIndexed(singer.collections, key = { _, item -> item.id }) { index, item ->
-                        var manage by remember { mutableStateOf(false) }
-                        val selectedColor = if (item.id == shelf) colors.onPrimaryContainer else colors.onSurface
-                        Box {
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                                    .background(if (item.id == shelf) colors.primaryContainer else Color.Transparent)
-                                    .combinedClickable(
-                                        onClick = { onSelectShelf(item.id) },
-                                        onLongClick = { manage = true },
-                                        onLongClickLabel = "Manage collection",
-                                    ).padding(horizontal = 4.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                KaraokeArtwork(item.songs.firstOrNull(), Modifier.size(width = 76.dp, height = 68.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(item.name, style = MaterialTheme.typography.titleMedium,
-                                        color = selectedColor, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (item.songs.isNotEmpty()) {
-                                        KaraokeCollectionDownloadStatus(item.songs, downloadedIds, downloading, selectedColor)
-                                    }
-                                }
-                                Icon(LuctifyIcons.Outlined.ChevronRight, contentDescription = null,
-                                    tint = selectedColor, modifier = Modifier.padding(end = 4.dp))
-                            }
-                            SongbookCollectionMenu(manage, { manage = false }, item, onRename, onDelete)
-                        }
-                        if (index < singer.collections.lastIndex && item.id != shelf) {
-                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.60f))
-                        }
-                    }
-                }
-            }
-        }
-        if (expanded) {
-            VerticalDivider(Modifier.fillMaxHeight().padding(top = 18.dp, bottom = 12.dp), color = colors.outlineVariant)
-        }
-        if (expanded || title != null) {
-            Column(Modifier.weight(if (expanded) 1.1f else 1f)) {
-                key(shelf) {
-                    LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = if (expanded) 26.dp else 18.dp, end = 18.dp,
-                            top = if (expanded) 29.dp else 8.dp, bottom = 12.dp,
-                        ),
-                    ) {
-                        item("heading") {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                if (!expanded) {
-                                    IconButton(onClick = { onSelectShelf(null) }) {
-                                        Icon(LuctifyIcons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Songbook")
-                                    }
-                                }
-                                Column(Modifier.weight(1f).padding(bottom = 12.dp)) {
-                                    Text(title ?: "Songbook", style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (title != null) {
-                                        Text(if (songs.size == 1) "1 song" else "${songs.size} songs",
-                                            Modifier.padding(top = 6.dp), color = colors.onSurfaceVariant)
-                                    }
-                                }
-                                if (collection != null) {
-                                    var manage by remember { mutableStateOf(false) }
-                                    Box {
-                                        IconButton(onClick = { manage = true }) {
-                                            Icon(LuctifyIcons.Outlined.MoreVert, contentDescription = "Manage ${collection.name}")
-                                        }
-                                        SongbookCollectionMenu(manage, { manage = false }, collection, onRename, onDelete)
-                                    }
-                                }
-                            }
-                        }
-                        if (collection != null && songs.isNotEmpty()) {
-                            item("download-collection") {
-                                val canDownload = songs.any { song ->
-                                    !song.isUnavailable && !song.isLive && song.id !in downloading && song.id !in downloadedIds
-                                }
-                                Column(
-                                    modifier = Modifier.padding(bottom = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    KaraokeCollectionDownloadStatus(songs, downloadedIds, downloading, colors.onSurfaceVariant)
-                                    if (canDownload) {
-                                        OutlinedButton(onClick = { onDownloadSongs(songs) }) {
-                                            Icon(LuctifyIcons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Text("Download videos", Modifier.padding(start = 8.dp))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (songs.isEmpty()) {
-                            item("empty") {
-                                Text(when (shelf) {
-                                    FAVORITES -> "Mark a karaoke version as a Favorite to find it here."
-                                    DOWNLOADED -> "No karaoke versions are available offline on this device."
-                                    null -> "Choose Favorites, Downloaded, or a collection."
-                                    else -> "Use Add to collection from a song’s menu."
-                                }, color = colors.onSurfaceVariant)
-                            }
-                        }
-                        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                            songRow(song, collection, KaraokeSongStyle.LIST)
-                            if (index < songs.lastIndex) HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.60f))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KaraokeCollectionDownloadStatus(songs: List<SongItem>, savedIds: Set<String>, pendingIds: Set<String>, color: Color) {
-    val saved = songs.count { it.id in savedIds }
-    val pending = songs.any { it.id !in savedIds && it.id in pendingIds }
-    val label = if (pending) "Downloading · $saved/${songs.size} saved" else "$saved of ${songs.size} downloaded"
-    KaraokeDownloadStatus(label, pending, saved == songs.size, color)
-}
-
-@Composable
-private fun KaraokeDownloadStatus(label: String, pending: Boolean, saved: Boolean, color: Color) {
+internal fun KaraokeDownloadStatus(label: String, pending: Boolean, saved: Boolean, color: Color) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1181,47 +1297,6 @@ private fun KaraokeDownloadStatus(label: String, pending: Boolean, saved: Boolea
 }
 
 @Composable
-private fun SongbookCollectionMenu(
-    open: Boolean,
-    onDismiss: () -> Unit,
-    collection: KaraokeCollection,
-    onRename: (KaraokeCollection) -> Unit,
-    onDelete: (KaraokeCollection) -> Unit,
-) {
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text("Rename") }, onClick = {
-            onDismiss()
-            onRename(collection)
-        })
-        DropdownMenuItem(text = { Text("Delete") }, onClick = {
-            onDismiss()
-            onDelete(collection)
-        })
-    }
-}
-
-@Composable
-private fun SongbookTile(name: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 88.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) colors.primaryContainer else colors.secondaryContainer,
-        contentColor = if (selected) colors.onPrimaryContainer else colors.onSecondaryContainer,
-    ) {
-        Column(
-            Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp))
-            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
 private fun KaraokeSongRow(
     song: SongItem,
     style: KaraokeSongStyle,
@@ -1237,35 +1312,28 @@ private fun KaraokeSongRow(
     onRemove: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var showSource by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val featured = style == KaraokeSongStyle.FEATURED || style == KaraokeSongStyle.FEATURED_COMPACT
-    val compactFeature = style == KaraokeSongStyle.FEATURED_COMPACT
     val recommended = style == KaraokeSongStyle.RECOMMENDATION
+    val credits = if (recommended) remember(song) { karaokeDisplay(song) } else null
     val onSongTap = onSing ?: onQueue
     val songTapLabel = if (onSing != null) "Sing now" else "Queue on host"
     Surface(
-        shape = RoundedCornerShape(if (featured) 21.dp else 0.dp),
-        color = if (featured) colors.surfaceContainerLow else Color.Transparent,
+        color = Color.Transparent,
         contentColor = colors.onSurface,
-        border = if (featured) BorderStroke(1.dp, colors.outlineVariant) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(horizontal = if (featured) 6.dp else 0.dp, vertical = if (recommended) 3.dp else 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compactFeature) 10.dp else 14.dp),
+            Modifier.padding(vertical = if (recommended) 4.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val cover = when {
-                compactFeature -> Modifier.size(width = 111.dp, height = 125.dp)
-                featured -> Modifier.size(width = 150.dp, height = 144.dp)
-                recommended -> Modifier.size(width = 72.dp, height = 68.dp)
-                else -> Modifier.size(76.dp)
-            }
+            val cover = if (recommended) Modifier.size(width = 60.dp, height = 52.dp) else Modifier.size(76.dp)
             KaraokeArtwork(
                 song,
                 cover.combinedClickable(enabled = !song.isUnavailable, onClickLabel = songTapLabel, onClick = onSongTap,
                     onLongClickLabel = "Song actions", onLongClick = { menu = true }),
-                if (featured) 15.dp else 11.dp,
+                if (recommended) 13.dp else 11.dp,
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(
@@ -1273,15 +1341,20 @@ private fun KaraokeSongRow(
                         enabled = !song.isUnavailable, onClickLabel = songTapLabel, onClick = onSongTap,
                         onLongClickLabel = "Song actions", onLongClick = { menu = true },
                     ),
+                    verticalArrangement = if (recommended) Arrangement.Center else Arrangement.Top,
                 ) {
                     Text(
-                        song.title,
-                        style = if (featured && !compactFeature) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                        credits?.title ?: song.title,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    KaraokeArtist(song)
+                    if (credits == null) KaraokeArtist(song)
+                    else if (credits.artist.isNotBlank()) {
+                        Text(credits.artist, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                     when {
                         downloaded -> KaraokeDownloadStatus("Downloaded", false, true, colors.primary)
                         downloading -> KaraokeDownloadStatus("Downloading…", true, false, colors.primary)
@@ -1290,44 +1363,25 @@ private fun KaraokeSongRow(
                     }
                     if (song.isUnavailable) Text("Unavailable", style = MaterialTheme.typography.bodySmall)
                 }
-                if (featured) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (onSing != null) Button(
-                            onClick = onSing, enabled = !song.isUnavailable,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = if (compactFeature) 7.dp else 14.dp),
-                        ) {
-                            Icon(LuctifyIcons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("Sing now", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
-                        }
-                        OutlinedButton(
-                            onClick = onQueue, enabled = !song.isUnavailable,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, colors.outline),
-                            contentPadding = PaddingValues(horizontal = if (compactFeature) 7.dp else 14.dp),
-                        ) {
-                            Icon(LuctifyIcons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("Queue", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
             }
             Box {
                 if (recommended) {
+                    val queueColor by animateColorAsState(
+                        if (queued) colors.primaryContainer else colors.secondaryContainer, label = "Queue color",
+                    )
                     IconButton(onClick = { if (queued) menu = true else onQueue() }, enabled = !song.isUnavailable) {
                         Box(
-                            Modifier.size(37.dp).clip(CircleShape)
-                                .background(if (queued) colors.primaryContainer else colors.secondaryContainer),
+                            Modifier.size(34.dp).clip(CircleShape).background(queueColor),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 if (queued) LuctifyIcons.Filled.Check else LuctifyIcons.Filled.Add,
-                                contentDescription = if (queued) "${song.title} is queued. Show actions" else "Queue ${song.title}",
+                                contentDescription = if (queued) "${credits?.title} is queued. Show actions" else "Queue ${credits?.title}",
                                 tint = if (queued) colors.onPrimaryContainer else colors.onSecondaryContainer,
                             )
                         }
                     }
-                } else if (!featured) {
+                } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         FilledTonalButton(
                             onClick = onQueue, enabled = !song.isUnavailable,
@@ -1341,11 +1395,15 @@ private fun KaraokeSongRow(
                     }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (onSing != null) DropdownMenuItem(text = { Text("Sing now") }, enabled = !song.isUnavailable, onClick = {
+                    if (onSing != null) DropdownMenuItem(text = { Text("Sing now") }, enabled = !song.isUnavailable,
+                        leadingIcon = if (recommended) {
+                            { Icon(painterResource(R.drawable.karaoke_symbol_mic_external_on_filled), null, Modifier.size(20.dp)) }
+                        } else null, onClick = {
                         menu = false
                         onSing()
                     })
-                    if (featured || recommended) DropdownMenuItem(text = { Text("+ Queue") }, enabled = !song.isUnavailable, onClick = {
+                    if (recommended) DropdownMenuItem(text = { Text(if (queued) "Queued" else "+ Queue") },
+                        enabled = !song.isUnavailable && !queued, onClick = {
                         menu = false
                         onQueue()
                     })
@@ -1366,17 +1424,34 @@ private fun KaraokeSongRow(
                         menu = false
                         onRemove()
                     })
+                    if (recommended) DropdownMenuItem(text = { Text("Karaoke version details") }, onClick = {
+                        menu = false
+                        showSource = true
+                    })
                 }
             }
         }
     }
+    if (showSource) AlertDialog(
+        onDismissRequest = { showSource = false },
+        title = { Text("Karaoke version details") },
+        text = { Column { Text(song.title); KaraokeArtist(song) } },
+        confirmButton = { TextButton(onClick = { showSource = false }) { Text("Done") } },
+    )
 }
 
 private data class KaraokeNameDialog(
     val title: String,
     val collection: KaraokeCollection? = null,
     val song: SongItem? = null,
+    val savedQueue: List<SongItem> = emptyList(),
 )
+
+private enum class KaraokeQueuePanel { ADD, ENTRY, ASSIGN, DUET, ASSIGN_ALL, RESTORE, MANAGE }
+
+private data class KaraokeQueueRequest(val song: SongItem, val singer: KaraokeSinger, val playNext: Boolean = false)
+
+private data class KaraokeQueueConfirmation(val title: String, val body: String, val label: String, val onConfirm: () -> Unit)
 
 @Composable
 private fun KaraokeNameField(dialog: KaraokeNameDialog, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
@@ -1403,7 +1478,7 @@ private fun KaraokeHeading(title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun KaraokeLoading() {
+internal fun KaraokeLoading() {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),

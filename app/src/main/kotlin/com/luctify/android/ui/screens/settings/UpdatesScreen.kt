@@ -65,6 +65,7 @@ import com.luctify.android.update.PrivilegedAccess
 import com.luctify.android.update.UpdateFailure
 import com.luctify.android.update.UpdateInstallMethod
 import com.luctify.android.update.formatReleaseAge
+import com.luctify.android.update.releaseNotesBody
 import com.luctify.shared.generated.resources.Res
 import com.luctify.shared.generated.resources.action_download
 import com.luctify.shared.generated.resources.back
@@ -176,7 +177,10 @@ fun UpdatesScreen(
     val releases by AppUpdateManager.releases.collectAsState()
     val scope = rememberCoroutineScope()
     val shareApkError = stringResource(Res.string.updates_share_apk_error)
-    var expandedRelease by remember { mutableStateOf<GitHubRelease?>(null) }
+    var expandedRelease by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    val bundled = rememberBundledChangelog().orEmpty()
+    val installedVersion = AppUpdateManager.currentVersion
+    val installedNotes = releaseNotesBody(null, installedVersion, bundled)
 
     var notificationsAllowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     var installMethod by remember { mutableStateOf(AppUpdateManager.installMethod()) }
@@ -326,7 +330,7 @@ fun UpdatesScreen(
                 ),
         )
 
-        if (releases.isNotEmpty()) {
+        if (releases.isNotEmpty() || installedNotes.isNotBlank()) {
             val locale = LocalConfiguration.current.locales[0]
             val formatter = remember(locale) { RelativeDateTimeFormatter.getInstance(locale) }
             val now by produceState(Instant.now()) {
@@ -338,7 +342,16 @@ fun UpdatesScreen(
             SettingsSubScreenGroup(
                 title = stringResource(Res.string.updates_changelogs),
                 items =
-                    releases.map { release ->
+                    listOfNotNull(
+                        installedNotes.takeIf { it.isNotBlank() && releases.none { release -> release.version == installedVersion } }
+                            ?.let { notes ->
+                                SettingsSubScreenItem(
+                                    title = installedVersion,
+                                    description = stringResource(Res.string.updates_status_current, installedVersion),
+                                    onClick = { expandedRelease = installedVersion to notes },
+                                )
+                            },
+                    ) + releases.map { release ->
                         SettingsSubScreenItem(
                             title = release.version,
                             description =
@@ -350,15 +363,15 @@ fun UpdatesScreen(
                                         if (age == null) date else stringResource(Res.string.updates_release_date_age, date, age)
                                     },
                                 ),
-                            onClick = { expandedRelease = release },
+                            onClick = { expandedRelease = release.version to release.body },
                         )
                     },
             )
         }
     }
 
-    expandedRelease?.let { release ->
-        ReleaseNotesSheet(release = release, onDismiss = { expandedRelease = null })
+    expandedRelease?.let { (version, body) ->
+        ReleaseNotesSheet(version = version, remoteBody = body, onDismiss = { expandedRelease = null })
     }
 }
 
@@ -765,7 +778,13 @@ fun UpdateDetailsScreen(
                         stringResource(if (crashRecovery) Res.string.crash_updates_changelog else Res.string.updates_changelog),
                         style = MaterialTheme.typography.headlineLarge,
                     )
-                    GitHubMarkdown(release.body.orEmpty())
+                    val bundled = rememberBundledChangelog()
+                    val notes = releaseNotesBody(release.body, release.version, bundled.orEmpty())
+                    if (notes.isNotBlank()) {
+                        GitHubMarkdown(notes)
+                    } else if (bundled != null) {
+                        Text("Release notes are unavailable for this version.")
+                    }
                 }
             }
         }

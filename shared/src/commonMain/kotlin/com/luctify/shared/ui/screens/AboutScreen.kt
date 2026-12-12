@@ -138,6 +138,7 @@ fun AboutScreen(
     bottomInset: Dp = 0.dp,
     onNavigateBack: (() -> Unit)? = null,
     onDevtoolsUnlocked: () -> Unit = {},
+    changelog: List<Pair<String, List<String>>>? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var logoClickCount by rememberSaveable { mutableIntStateOf(0) }
@@ -235,10 +236,9 @@ fun AboutScreen(
                 onOpenSupport = { runCatching { uriHandler.openUri(SUPPORT_KOFI_URL) } },
             )
 
-            ChangelogSection(
-                version = version,
-                colorScheme = colorScheme,
-            )
+            if (changelog == null || changelog.isNotEmpty()) {
+                ChangelogSection(changelog, colorScheme)
+            }
 
             OpenSourceSection(
                 colorScheme = colorScheme,
@@ -431,12 +431,12 @@ private fun DeveloperSection(
 
 @Composable
 private fun ChangelogSection(
-    version: String,
+    changelog: List<Pair<String, List<String>>>?,
     colorScheme: ColorScheme,
 ) {
     val releases =
-        listOf(
-            "v$version" to
+        changelog ?: listOf(
+            "v3.0.0" to
                 listOf(
                     stringResource(Res.string.about_changelog_v300_ui),
                     stringResource(Res.string.about_changelog_v300_local),

@@ -251,12 +251,15 @@ import com.luctify.android.ui.screens.settings.StatsScreen
 import com.luctify.android.ui.screens.settings.StorageSettingsScreen
 import com.luctify.android.ui.screens.settings.UpdateDetailsScreen
 import com.luctify.android.ui.screens.settings.UpdatesScreen
+import com.luctify.android.ui.screens.settings.rememberBundledChangelog
 import com.luctify.android.ui.theme.MetrolistTheme
 import com.luctify.android.ui.utils.appBarScrollBehavior
 import com.luctify.android.ui.utils.resetHeightOffset
 import com.luctify.android.update.AppUpdateManager
 import com.luctify.android.update.AppUpdateState
 import com.luctify.android.update.GitHubRelease
+import com.luctify.android.update.loadBundledChangelog
+import com.luctify.android.update.releaseNotesBody
 import com.luctify.android.utils.isAndroidAutomotive
 import com.luctify.android.utils.isAndroidTv
 import com.luctify.android.utils.startActivitySafely
@@ -613,7 +616,7 @@ fun LuctifyApp(
         var showContinuePlaybackPrompt by rememberSaveable { mutableStateOf(false) }
 
         var updatePrompt by remember { mutableStateOf<GitHubRelease?>(null) }
-        var installedReleaseNotes by remember { mutableStateOf<GitHubRelease?>(null) }
+        var installedReleaseNotes by remember { mutableStateOf<String?>(null) }
         val updateScope = rememberCoroutineScope()
         val appUpdateState by AppUpdateManager.state.collectAsState()
         val hasPendingUpdate =
@@ -662,9 +665,12 @@ fun LuctifyApp(
                 }
             }
             if (wasUpdated) {
-                installedReleaseNotes =
-                    AppUpdateManager.pendingReleaseForInstalledVersion()
-                        ?: AppUpdateManager.releaseForInstalledVersion()
+                val installedRelease = AppUpdateManager.pendingReleaseForInstalledVersion()
+                    ?: AppUpdateManager.releaseForInstalledVersion()
+                val version = BuildConfig.VERSION_NAME
+                installedReleaseNotes = releaseNotesBody(null, version, loadBundledChangelog(context.assets))
+                    .ifBlank { releaseNotesBody(installedRelease?.body, version, emptyList()) }
+                    .takeIf { it.isNotBlank() }
             }
             if (!BuildConfig.UPDATER_ENABLED || !wasUpdated || installedReleaseNotes != null ||
                 AppUpdateManager.releases.value.isNotEmpty()
@@ -703,22 +709,25 @@ fun LuctifyApp(
         }
 
         PopupContent(updatePrompt) { release ->
+            val notes = releaseNotesBody(release.body, release.version, rememberBundledChangelog().orEmpty())
             AlertDialog(
                 onDismissRequest = { updatePrompt = null },
                 title = { Text(stringResource(Res.string.updates_available_title, release.version)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(Res.string.updates_available_message))
-                        Text(
-                            text = stringResource(Res.string.updates_changelog_preview),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = release.changelogSnippet(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 7,
-                        )
+                        if (notes.isNotBlank()) {
+                            Text(
+                                text = stringResource(Res.string.updates_changelog_preview),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = notes.changelogSnippet(release.version),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 7,
+                            )
+                        }
                     }
                 },
                 confirmButton = {
@@ -879,26 +888,6 @@ fun LuctifyApp(
 
         val profileDrawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
         var karaokeTab by rememberSaveable { mutableStateOf(KaraokeTab.SING) }
-        var savedMusicModeSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
-        var savedMusicModeIndex by remember { mutableStateOf(0) }
-        var savedMusicModeTitle by remember { mutableStateOf<String?>(null) }
-
-        fun restoreMusicModeQueue() {
-            if (savedMusicModeSongs.isNotEmpty()) {
-                val targetIndex = savedMusicModeIndex.coerceIn(0, savedMusicModeSongs.lastIndex)
-                playerConnection.setVideoMode(false)
-                playerConnection.playQueue(
-                    songs = savedMusicModeSongs,
-                    startIndex = targetIndex,
-                    queueTitle = savedMusicModeTitle,
-                    startVideo = false,
-                )
-                playerConnection.setPlayingFromRemote(false)
-                savedMusicModeSongs = emptyList()
-                savedMusicModeIndex = 0
-                savedMusicModeTitle = null
-            }
-        }
 
         val openProfileDrawer: () -> Unit = {
             coroutineScope.launch { profileDrawerState.open() }
@@ -1170,6 +1159,13 @@ fun LuctifyApp(
                     val floatingActionsBottomInset = remember { derivedStateOf { calculateFloatingActionsBottomInset() } }
                     var focusPlayPauseOnPlayerExpand by remember { mutableStateOf(false) }
                     var pendingOpenPlayer by rememberSaveable { mutableStateOf(false) }
+                    val exitKaraoke = {
+                        pendingOpenPlayer = false
+                        focusPlayPauseOnPlayerExpand = false
+                        playerBottomSheetState.collapseSoft()
+                        playerConnection.exitKaraokePlayback()
+                        isKaraokeMode = false
+                    }
                     val miniPlayerFocusRequester = remember { FocusRequester() }
                     val youtubeMusicLabel = stringResource(Res.string.youtube_music)
                     val focusManager = LocalFocusManager.current
@@ -1457,18 +1453,11 @@ fun LuctifyApp(
                                 isKaraokeMode = isKaraokeMode,
                                 onToggleKaraokeMode = {
                                     if (!isKaraokeMode) {
-                                        val queueState = playerConnection.queueState.value
-                                        val songs = queueState.entries.map { it.song }
-                                        if (songs.isNotEmpty()) {
-                                            savedMusicModeSongs = songs
-                                            savedMusicModeIndex = queueState.currentIndex.coerceIn(0, songs.lastIndex)
-                                            savedMusicModeTitle = playerConnection.queueTitle.value
-                                        }
+                                        playerConnection.captureMusicModePlayback()
                                         karaokeTab = KaraokeTab.SING
                                         isKaraokeMode = true
                                     } else {
-                                        isKaraokeMode = false
-                                        restoreMusicModeQueue()
+                                        exitKaraoke()
                                     }
                                 },
                                 onLogout = {
@@ -1525,10 +1514,7 @@ fun LuctifyApp(
                                         },
                                     defaultSingerName =
                                         if (authManager.isLoggedIn) authManager.accountName else Settings.shared.localProfileName,
-                                    onExitKaraoke = {
-                                        isKaraokeMode = false
-                                        restoreMusicModeQueue()
-                                    },
+                                    onExitKaraoke = exitKaraoke,
                                     roomManager = listenTogetherManager,
                                     onOpenRoom = {
                                         if (listenTogetherManager == null) {
@@ -2000,9 +1986,10 @@ fun LuctifyApp(
                                                     )
                                                 }
 
-                                                installedReleaseNotes?.let { release ->
+                                                installedReleaseNotes?.let { notes ->
                                                     ReleaseNotesSheet(
-                                                        release = release,
+                                                        version = BuildConfig.VERSION_NAME,
+                                                        remoteBody = notes,
                                                         onDismiss = {
                                                             installedReleaseNotes = null
                                                             AppUpdateManager.clearPendingRelease()
@@ -2467,11 +2454,9 @@ private fun AppTitleWithUpdateWarning(
     }
 }
 
-private fun GitHubRelease.changelogSnippet(): String {
+private fun String.changelogSnippet(version: String): String {
     val lines =
-        body
-            .orEmpty()
-            .lineSequence()
+        lineSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
             .toList()

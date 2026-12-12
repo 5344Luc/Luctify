@@ -233,8 +233,7 @@ internal class AndroidQueueCoordinator(
             restoredShuffleMode(Settings.shared.shuffleEnabled, Settings.shared.rememberShuffleAndRepeat)
     }
 
-    fun buildPersistPlayerState(): PersistPlayerState? {
-        if (!Settings.shared.persistentQueue) return null
+    fun captureQueueState(): PersistPlayerState? {
         val queue = player.queueSnapshots.value
         if (queue.displayedItems.isEmpty()) return null
         val currentIndex = queue.currentIndex.coerceIn(queue.displayedItems.indices)

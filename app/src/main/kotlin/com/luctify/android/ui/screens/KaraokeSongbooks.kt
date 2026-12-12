@@ -32,6 +32,17 @@ internal data class KaraokeSinger(
     val genrePromptSeen: Boolean = false,
     val photoUri: String? = null,
     val useCartoonAvatar: Boolean = false,
+    val discoveryCategory: String = "For you",
+    val mixOrder: List<String> = emptyList(),
+    val hiddenMixes: Set<String> = emptySet(),
+    val turnReminder: Boolean = false,
+    val remindedTurns: List<String> = emptyList(),
+    val songbookGrid: Boolean = true,
+    val collectionSort: CollectionSort = CollectionSort.UPDATED,
+    val recentSearches: List<String> = emptyList(),
+    val saveSearchHistory: Boolean = true,
+    val favoriteSort: String = "Recently favorited",
+    val autoDownloadFavorites: Boolean = false,
 )
 
 internal fun KaraokeSinger.profilePhoto(defaultPhoto: String?): String? =
@@ -41,6 +52,13 @@ internal fun KaraokeSinger.profilePhoto(defaultPhoto: String?): String? =
 internal data class KaraokePreferences(
     val openPlayerAutomatically: Boolean = true,
     val videoQuality: KaraokeVideoQuality = KaraokeVideoQuality.HD,
+    val queueMode: KaraokeQueueMode = KaraokeQueueMode.STANDARD,
+    val queueLayout: KaraokeQueueLayout = KaraokeQueueLayout.AUTOMATIC,
+    val showQueueNumbers: Boolean = true,
+    val showQueueDurations: Boolean? = null,
+    val showQueueAvatars: Boolean = true,
+    val wifiOnlyDownloads: Boolean = false,
+    val askBeforeMobileDownloads: Boolean = false,
 )
 
 @Serializable
@@ -51,6 +69,14 @@ internal data class KaraokeCollection(
     val id: String,
     val name: String,
     val songs: List<SongItem> = emptyList(),
+    val savedQueue: List<SongItem> = emptyList(),
+    val description: String = "",
+    val cover: CollectionCover = CollectionCover(),
+    val pinned: Boolean = false,
+    val autoDownload: Boolean = false,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+    val openedAt: Long = 0,
 )
 
 internal val karaokeSongbookJson = Json { ignoreUnknownKeys = true }

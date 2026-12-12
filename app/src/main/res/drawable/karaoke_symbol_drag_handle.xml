@@ -1,0 +1,6 @@
+<!-- Google Material Symbols Rounded, Apache-2.0, weight 500, optical size 24 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4.922 15.281Q4.453 15.281 4.125 14.953Q3.797 14.625 3.797 14.141Q3.797 13.656 4.125 13.328Q4.453 13.000 4.922 13.000L19.078 13.000Q19.547 13.000 19.875 13.328Q20.203 13.656 20.203 14.141Q20.203 14.625 19.875 14.953Q19.547 15.281 19.078 15.281L4.922 15.281ZM4.922 11.000Q4.453 11.000 4.125 10.672Q3.797 10.344 3.797 9.859Q3.797 9.375 4.125 9.047Q4.453 8.719 4.922 8.719L19.078 8.719Q19.547 8.719 19.875 9.047Q20.203 9.375 20.203 9.859Q20.203 10.344 19.875 10.672Q19.547 11.000 19.078 11.000L4.922 11.000Z" />
+</vector>

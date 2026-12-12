@@ -17,13 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.luctify.android.BuildConfig
 import com.luctify.android.ui.component.AdaptiveModalBottomSheet
-import com.luctify.android.update.GitHubRelease
+import com.luctify.android.update.releaseNotesBody
 import com.luctify.shared.generated.resources.Res
-import com.luctify.shared.generated.resources.about_changelog_v300_local
-import com.luctify.shared.generated.resources.about_changelog_v300_player
-import com.luctify.shared.generated.resources.about_changelog_v300_profile
-import com.luctify.shared.generated.resources.about_changelog_v300_ui
 import com.luctify.shared.generated.resources.close
 import com.luctify.shared.generated.resources.updates_release_notes_title
 import com.luctify.shared.ui.update.GitHubMarkdown
@@ -34,27 +31,20 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReleaseNotesSheet(
-    release: GitHubRelease,
+    version: String,
+    remoteBody: String?,
     onDismiss: () -> Unit,
 ) {
-    val cleanedBody =
-        release.body
-            .orEmpty()
-            .lineSequence()
-            .filterNot { line ->
-                val trimmed = line.trim()
-                trimmed.startsWith("**Full Changelog**:", ignoreCase = true) ||
-                    trimmed.startsWith("Full Changelog:", ignoreCase = true)
-            }.joinToString("\n")
-            .trim()
-    val fallbackChangelog =
-        listOf(
-            stringResource(Res.string.about_changelog_v300_ui),
-            stringResource(Res.string.about_changelog_v300_local),
-            stringResource(Res.string.about_changelog_v300_player),
-            stringResource(Res.string.about_changelog_v300_profile),
-        ).joinToString("\n") { "- $it" }
-    val markdownState = rememberReleaseNotesState(cleanedBody.ifBlank { fallbackChangelog })
+    val bundled = rememberBundledChangelog()
+    val body = if (version == BuildConfig.VERSION_NAME) {
+        if (bundled == null) return
+        releaseNotesBody(null, version, bundled)
+            .ifBlank { releaseNotesBody(remoteBody, version, emptyList()) }
+    } else {
+        releaseNotesBody(remoteBody, version, bundled.orEmpty())
+    }
+    if (body.isBlank() && bundled == null) return
+    val markdownState = rememberReleaseNotesState(body.ifBlank { "Release notes are unavailable for this version." })
     if (markdownState is State.Loading) return
 
     AdaptiveModalBottomSheet(
@@ -69,7 +59,7 @@ fun ReleaseNotesSheet(
         ) {
             item {
                 Text(
-                    stringResource(Res.string.updates_release_notes_title, release.version),
+                    stringResource(Res.string.updates_release_notes_title, version),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
