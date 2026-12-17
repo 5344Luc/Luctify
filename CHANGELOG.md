@@ -6,7 +6,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [4.3.6] - 2026-12-17
 
-- **Version Code** `4030006`
 - **Luctify Pulse.** Instant Mix now shows layered cover art and separate buttons to play your mix or identify a song. Pulse colors follow your theme.
 - **Song recognition.** Animated rings and a live waveform respond to the music. When a match appears, tap Play, mark it as a favorite, add it to a playlist, or listen again.
 - **Home and Your Library.** Category filters now share the same layout, spacing, and colors.
@@ -16,7 +15,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [4.3.5] - 2026-12-16
 
-- **Version Code** `4030005`
 - **Your Library.** Browse saved playlists, artists, albums, podcasts, and recently added music in separate sections. Use the filters at the top to explore each category.
 - **Quick access.** Reorder or hide shortcuts, check live counts, and pin favorite items to your library.
 - **Your Artists.** Tap + to discover, search for, and add several artists without leaving your library.
@@ -27,7 +25,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [4.3.4] - 2026-12-15
 
-- **Version Code** `4030004`
 - **Cloud Sync.** The profile drawer shows when you're offline, when Discord or Facebook sign-in is in progress, and when a sign-in attempt fails.
 - **Account controls.** Check your last sync time, sync now, or open your account controls to sign out. Builds without Cloud Sync configured explain why sign-in is unavailable.
 
@@ -35,7 +32,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [4.3.3] - 2026-12-14
 
-- **Version Code** `4030003`
 - **Karaoke navigation.** Sing, Search, Queue, and Songbook share a consistent header, fixed bottom navigation, and Music Mode typography. Removed redundant page titles.
 - **Karaoke playback.** Now Playing shows when a video is buffering. Karaoke retries interrupted streams automatically and resumes when the video is ready.
 - **Now Playing options.** Music and Karaoke share a compact, expandable options sheet with quick actions and a volume slider with mute and restore. Music keeps Instagram and Facebook Story sharing together and can save a Now Playing card as a JPEG.
@@ -45,7 +41,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [4.3.2] - 2026-12-12
 
-- **Version Code** `4030002`
 - **Sing.** Pick up where you left off with Sing Again, browse personalized mixes, and filter recommendations by genre. The dashboard shows singer controls and the shared mini-player.
 - **Queue.** See who's singing now and who's up next. Reorder requests, assign singers, set turn reminders, and save or restore a queue through a collection.
 - **Search.** Browse karaoke genres, keep separate recent searches for each singer, and use live suggestions or voice input. Compare the top match with other versions and filter by Downloaded or Songbook.
@@ -59,7 +54,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [4.2.0] - 2026-12-11
 
-- **Version Code** `4020000`
 - **Upstream Baseline** Metrolist `14.0.1` · InnerTubeX `v0.14.0`
 
 ### Karaoke Mode
@@ -74,7 +68,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [4.1.0] - 2026-12-10
 
-- **Version Code:** `4010000`
 - **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
 
 ### New Features & Enhancements
@@ -89,7 +82,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [3.0.2] - 2026-12-07
 
-- **Version Code:** `3000002`
 - **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
 
 ### New Features & Enhancements
@@ -103,7 +95,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [3.0.1] - 2026-12-04
 
-- **Version Code:** `3000001`
 - **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
 
 ### Fixes
@@ -114,7 +105,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [3.0.0] - 2026-12-04
 
-- **Version Code:** `3000000`
 - **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
 
 ### UI Redesign & Navigation
@@ -141,7 +131,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [2.101.1] - 2026-12-02
 
-- **Version Code:** `2101001`
 - **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
 
 ### Theme Engine & Typography
@@ -169,7 +158,6 @@ All notable changes to **Luctify** are documented in this file.
 
 ## [1.100.0] - 2026-12-01
 
-- **Version Code:** `1100000`
 - **Upstream Baseline:** Metrolist `14.0.1` · InnerTubeX `v0.13.2`
 
 ### Initial Luctify Release
