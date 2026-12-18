@@ -4,6 +4,17 @@ All notable changes to **Luctify** are documented in this file.
 
 ---
 
+## [4.3.7] - 2026-12-18
+
+- **Singing stats.** Explore your streaks, most-sung songs, favorite artists and milestones over a preset or custom date range. Share a summary, queue your top songs or save them to a songbook.
+- **Karaoke completion tracking.** Cover 80% of a song to count it as completed. Repeating a section counts only once toward completion. You can pause tracking in Privacy.
+- **Karaoke navigation.** Find your activity in the same layout as Music Mode, with matching translucent top and bottom bars.
+- **Your Artists.** Browse beyond the first 24 suggestions, load more search results and select as many artists as you like.
+- **Listening history.** Review your weekly summary, filter recent plays and explore daily listening charts and top songs in Insights.
+- **Search and Local Music.** Reach song recognition, recent searches and genre shortcuts faster. Play or shuffle local tracks and see filenames when titles are missing.
+
+---
+
 ## [4.3.6] - 2026-12-17
 
 - **Luctify Pulse.** Instant Mix now shows layered cover art and separate buttons to play your mix or identify a song. Pulse colors follow your theme.
