@@ -100,5 +100,5 @@ Luctify’s source code is licensed under **GPL-3.0** ([LICENSE](LICENSE)) and i
 > This project is not affiliated with, funded, authorized, or endorsed by YouTube, Google LLC, or MetrolistGroup. All trademarks belong to their respective owners.
 
 <div align="center">
-  <sub>Luctify v4.3.7<br/>Developed and maintained by Louie (5344Luc) · GPL-3.0</sub>
+  <sub>Luctify v4.3.8<br/>Developed and maintained by Louie (5344Luc) · GPL-3.0</sub>
 </div>
