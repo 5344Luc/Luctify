@@ -4,6 +4,14 @@ All notable changes to **Luctify** are documented in this file.
 
 ---
 
+## [26.14.1219] - 2026-12-19
+
+- **Up next.** See the next song and its assigned singers at the bottom of the Karaoke player. Tap the preview in portrait or fullscreen to sing now, change singers, add a duet partner or remove that turn with Undo.
+- **Fullscreen Karaoke.** Playback controls now sit below the video so the lyrics stay clear. Adjust key and speed, open the queue or seek with the wavy progress bar.
+- **Playback gestures.** Double-tap the left or right side to skip back or ahead 10 seconds. Swipe vertically on the left for brightness or on the right for volume.
+
+---
+
 ## [4.3.8] - 2026-12-19
 
 - **Karaoke playback.** Karaoke now requires video and keeps the stream active when you minimize and reopen the player. If video is unavailable, playback no longer switches to audio only.
